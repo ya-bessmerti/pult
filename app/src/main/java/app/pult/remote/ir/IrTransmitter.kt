@@ -3,6 +3,7 @@ package app.pult.remote.ir
 import android.content.Context
 import android.hardware.ConsumerIrManager
 import app.pult.remote.protocol.IrStyle
+import app.pult.remote.protocol.HyundaiKey
 import app.pult.remote.protocol.RemoteKey
 import app.pult.remote.protocol.SamsungIr
 import kotlin.math.abs
@@ -19,6 +20,13 @@ class IrTransmitter(context: Context) {
         val frames = if (key == RemoteKey.POWER) 2 else 1
         val pattern = SamsungIr.pattern(key.ir, style, frames)
         ir.transmit(carrier(ir), pattern)
+    }
+
+    fun sendHyundai(key: HyundaiKey) {
+        val ir = manager ?: return
+        if (!ir.hasIrEmitter()) return
+        val frames = if (key == HyundaiKey.POWER) 2 else 1
+        ir.transmit(carrier(ir), SamsungIr.pattern(key.ir, IrStyle.NEC, frames))
     }
 
     private fun carrier(ir: ConsumerIrManager): Int {

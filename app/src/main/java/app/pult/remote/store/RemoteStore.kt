@@ -1,6 +1,7 @@
 package app.pult.remote.store
 
 import android.content.Context
+import app.pult.remote.model.TvBrand
 import app.pult.remote.model.TvInfo
 import app.pult.remote.protocol.IrStyle
 
@@ -45,6 +46,13 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_IR, if (style == IrStyle.NEC) "nec" else "samsung").apply()
     }
 
+    fun brand(): TvBrand =
+        if (prefs.getString(KEY_BRAND, "samsung") == "hyundai") TvBrand.HYUNDAI else TvBrand.SAMSUNG
+
+    fun saveBrand(brand: TvBrand) {
+        prefs.edit().putString(KEY_BRAND, if (brand == TvBrand.HYUNDAI) "hyundai" else "samsung").apply()
+    }
+
     private fun tokenKey(host: String) = "token_$host"
 
     private companion object {
@@ -53,5 +61,6 @@ class RemoteStore(context: Context) {
         const val KEY_MODEL = "model"
         const val KEY_MAC = "mac"
         const val KEY_IR = "ir"
+        const val KEY_BRAND = "brand"
     }
 }

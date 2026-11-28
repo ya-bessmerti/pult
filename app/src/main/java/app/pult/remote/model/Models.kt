@@ -21,6 +21,8 @@ sealed interface Link {
 
 enum class Sheet { Connect }
 
+enum class TvBrand { SAMSUNG, HYUNDAI }
+
 data class RemoteUi(
     val irAvailable: Boolean = false,
     val irStyle: IrStyle = IrStyle.SAMSUNG,
@@ -35,4 +37,5 @@ data class RemoteUi(
     val error: String? = null,
     val sheet: Sheet? = null,
     val phoneIp: String? = null,
+    val brand: TvBrand = TvBrand.SAMSUNG,
 )

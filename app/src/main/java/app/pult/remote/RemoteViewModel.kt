@@ -7,8 +7,10 @@ import app.pult.remote.ir.IrTransmitter
 import app.pult.remote.model.Link
 import app.pult.remote.model.RemoteUi
 import app.pult.remote.model.Sheet
+import app.pult.remote.model.TvBrand
 import app.pult.remote.model.TvInfo
 import app.pult.remote.protocol.Commands
+import app.pult.remote.protocol.HyundaiKey
 import app.pult.remote.protocol.Ipv4
 import app.pult.remote.protocol.IrStyle
 import app.pult.remote.protocol.RemoteKey
@@ -47,23 +49,90 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val saved = store.load()
         val irOn = ir.available
-        _state.value = RemoteUi(
-            irAvailable = irOn,
-            irStyle = store.irStyle(),
-            saved = saved,
-            link = Link.None,
-            status = if (saved != null) "Подключаюсь…" else "Ищу телевизор…",
-            hint = "Телефон и телевизор в одной Wi-Fi сети",
-            busy = saved != null,
-        )
+        val brand = store.brand()
+        _state.value = if (brand == TvBrand.HYUNDAI) {
+            hyundaiUi(RemoteUi(irAvailable = irOn, irStyle = store.irStyle(), saved = saved, brand = brand))
+        } else {
+            RemoteUi(
+                irAvailable = irOn,
+                irStyle = store.irStyle(),
+                saved = saved,
+                link = Link.None,
+                status = if (saved != null) "Подключаюсь…" else "Ищу телевизор…",
+                hint = "Телефон и телевизор в одной Wi-Fi сети",
+                busy = saved != null,
+            )
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val ip = finder.localIp()
             _state.update { it.copy(phoneIp = ip) }
         }
-        if (saved != null) connect(saved.host) else search(autoConnect = true)
+        if (brand == TvBrand.SAMSUNG) {
+            if (saved != null) connect(saved.host) else search(autoConnect = true)
+        }
+    }
+
+    fun selectBrand(brand: TvBrand) {
+        if (_state.value.brand == brand) return
+        store.saveBrand(brand)
+        searchJob?.cancel()
+        longConnect = false
+        connectGen += 1
+        session.stop()
+        if (brand == TvBrand.HYUNDAI) {
+            _state.update { hyundaiUi(it.copy(brand = brand, sheet = null)) }
+        } else {
+            val saved = _state.value.saved
+            _state.update {
+                it.copy(
+                    brand = brand,
+                    link = Link.None,
+                    busy = saved != null,
+                    searching = false,
+                    pendingAllow = false,
+                    error = null,
+                    sheet = null,
+                    status = if (saved != null) "Подключаюсь…" else "Ищу телевизор…",
+                    hint = "Телефон и телевизор в одной Wi-Fi сети",
+                )
+            }
+            if (saved != null) connect(saved.host) else search(autoConnect = true)
+        }
+    }
+
+    fun pressHyundai(key: HyundaiKey) {
+        viewModelScope.launch {
+            if (!sendMutex.tryLock()) return@launch
+            try {
+                if (!_state.value.irAvailable) {
+                    _state.update {
+                        it.copy(error = "Hyundai управляется инфракрасным портом, а в этом телефоне его нет.")
+                    }
+                } else {
+                    emitHyundai(key)
+                }
+            } finally {
+                sendMutex.unlock()
+            }
+        }
+    }
+
+    private fun hyundaiUi(base: RemoteUi): RemoteUi {
+        val irOn = base.irAvailable
+        return base.copy(
+            brand = TvBrand.HYUNDAI,
+            link = if (irOn) Link.Infrared else Link.None,
+            busy = false,
+            searching = false,
+            pendingAllow = false,
+            error = null,
+            status = if (irOn) "ИК-порт" else "Нет ИК",
+            hint = if (irOn) "Наведите верх телефона на Hyundai" else "В этом телефоне нет инфракрасного порта",
+        )
     }
 
     fun press(key: RemoteKey) {
+        if (_state.value.brand == TvBrand.HYUNDAI) return
         viewModelScope.launch {
             if (!sendMutex.tryLock()) return@launch
             try {
@@ -253,6 +322,10 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         session.send(Commands.click(key.ws))
+    }
+
+    private suspend fun emitHyundai(key: HyundaiKey) {
+        withContext(Dispatchers.IO) { ir.sendHyundai(key) }
     }
 
     private suspend fun emitIr(key: RemoteKey) {

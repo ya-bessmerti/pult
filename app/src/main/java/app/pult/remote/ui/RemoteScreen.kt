@@ -88,6 +88,8 @@ import app.pult.remote.RemoteViewModel
 import app.pult.remote.model.Link
 import app.pult.remote.model.RemoteUi
 import app.pult.remote.model.Sheet
+import app.pult.remote.model.TvBrand
+import app.pult.remote.protocol.HyundaiKey
 import app.pult.remote.protocol.RemoteKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -132,15 +134,21 @@ fun RemoteScreen(model: RemoteViewModel) {
             val gap = if (tight) 4.dp else 8.dp
             val content = maxWidth - side * 2
             val headerH = if (tight) 44.dp else 56.dp
+            val tabH = if (tight) 32.dp else 38.dp
             val pillH = if (tight) 36.dp else 46.dp
             val powerH = if (tight) 46.dp else 60.dp
             val iconH = if (tight) 40.dp else 52.dp
             val rowH = if (tight) 34.dp else 44.dp
             val dockH = if (tight) 38.dp else 48.dp
-            val bars = headerH + pillH + powerH + iconH + rowH + rowH + dockH + gap * 8 + 6.dp
-            val rest = (maxHeight - bars).coerceAtLeast(0.dp)
-            val rockerH = (rest * 0.36f).coerceAtMost(168.dp)
-            val pad = minOf((rest - rockerH).coerceAtLeast(96.dp), content * 0.62f)
+            val samsungBars = tabH + headerH + pillH + powerH + iconH + rowH + rowH + dockH + gap * 9 + 6.dp
+            val hyundaiBars = tabH + headerH + powerH + iconH + dockH + gap * 6 + 6.dp
+            fun split(bars: Dp): Pair<Dp, Dp> {
+                val rest = (maxHeight - bars).coerceAtLeast(0.dp)
+                val rocker = (rest * 0.36f).coerceAtMost(168.dp)
+                val dial = minOf((rest - rocker).coerceAtLeast(96.dp), content * 0.62f)
+                return rocker to dial
+            }
+            val (rockerH, pad) = if (state.brand == TvBrand.HYUNDAI) split(hyundaiBars) else split(samsungBars)
             val wing = ((content - pad) / 2).coerceAtLeast(0.dp)
             Column(
                 Modifier
@@ -149,6 +157,24 @@ fun RemoteScreen(model: RemoteViewModel) {
                     .padding(top = 2.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
+                    BrandTabs(
+                        selected = state.brand,
+                        onSelect = model::selectBrand,
+                        modifier = Modifier.fillMaxWidth().height(tabH),
+                    )
+                    if (state.brand == TvBrand.HYUNDAI) {
+                        HyundaiBody(
+                            state = state,
+                            model = model,
+                            headerH = headerH,
+                            powerH = powerH,
+                            pad = pad,
+                            iconH = iconH,
+                            rockerH = rockerH,
+                            dockH = dockH,
+                            onNumbers = { numbers = true },
+                        )
+                    } else {
                     Header(
                         state,
                         onSettings = { model.openSheet(Sheet.Connect) },
@@ -188,7 +214,14 @@ fun RemoteScreen(model: RemoteViewModel) {
                         ColorOrb(powerH, model::press)
                     }
                     Box(Modifier.fillMaxWidth().height(pad), contentAlignment = Alignment.Center) {
-                        Joypad(model::press, pad)
+                        Joypad(
+                            pad = pad,
+                            onUp = { model.press(RemoteKey.UP) },
+                            onDown = { model.press(RemoteKey.DOWN) },
+                            onLeft = { model.press(RemoteKey.LEFT) },
+                            onRight = { model.press(RemoteKey.RIGHT) },
+                            onOk = { model.press(RemoteKey.ENTER) },
+                        )
                         RoundLabel(
                             "123",
                             Modifier.align(Alignment.CenterStart).size(minOf(42.dp, pad * 0.28f)),
@@ -246,12 +279,15 @@ fun RemoteScreen(model: RemoteViewModel) {
                         NavChip(Glyph.Play, "Плей", RemoteKey.PLAY, model::press, Modifier.weight(1f).fillMaxHeight())
                     }
                     Dock(model::press, dockH)
+                    }
             }
         }
         if (state.sheet == Sheet.Connect) {
             ConnectSheet(state, model)
         }
-        if (numbers) {
+        if (numbers && state.brand == TvBrand.HYUNDAI) {
+            HyundaiDigits(onKey = model::pressHyundai, onClose = { numbers = false })
+        } else if (numbers) {
             NumberSheet(onKey = model::press, onClose = { numbers = false })
         }
         if (keyboard) {
@@ -270,10 +306,16 @@ fun RemoteScreen(model: RemoteViewModel) {
 }
 
 @Composable
-private fun Header(state: RemoteUi, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+private fun Header(
+    state: RemoteUi,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSettings: Boolean = true,
+) {
     val link = state.link
-    val title = when (link) {
-        is Link.Network -> link.info.title
+    val title = when {
+        state.brand == TvBrand.HYUNDAI -> "Hyundai"
+        link is Link.Network -> link.info.title
         else -> state.saved?.title ?: "Samsung"
     }
     val connecting = state.busy || state.searching || state.pendingAllow
@@ -344,13 +386,260 @@ private fun Header(state: RemoteUi, onSettings: () -> Unit, modifier: Modifier =
                 }
             }
         }
-        Pressable(
-            onPress = onSettings,
-            modifier = Modifier.fillMaxHeight().aspectRatio(1f),
-            shape = CircleShape,
-            description = "Настройки связи",
+        if (showSettings) {
+            Pressable(
+                onPress = onSettings,
+                modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                shape = CircleShape,
+                description = "Настройки связи",
+            ) {
+                GlyphIcon(Glyph.Settings, Ink, Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandTabs(selected: TvBrand, onSelect: (TvBrand) -> Unit, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BrandTab("Samsung", selected == TvBrand.SAMSUNG, Modifier.weight(1f).fillMaxHeight()) {
+            onSelect(TvBrand.SAMSUNG)
+        }
+        BrandTab("Hyundai", selected == TvBrand.HYUNDAI, Modifier.weight(1f).fillMaxHeight()) {
+            onSelect(TvBrand.HYUNDAI)
+        }
+    }
+}
+
+@Composable
+private fun BrandTab(label: String, selected: Boolean, modifier: Modifier, onPress: () -> Unit) {
+    Pressable(
+        onPress = onPress,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        brush = if (selected) {
+            Brush.verticalGradient(listOf(Color(0xFF2A3650), Color(0xFF1B2436)))
+        } else {
+            FaceBrush
+        },
+        border = Brush.linearGradient(
+            listOf(if (selected) Accent else Color(0xFF3A4154), if (selected) Accent.copy(alpha = 0.4f) else Line),
+        ),
+        description = label,
+    ) {
+        Text(label, color = if (selected) Ink else Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun HyundaiBody(
+    state: RemoteUi,
+    model: RemoteViewModel,
+    headerH: Dp,
+    powerH: Dp,
+    pad: Dp,
+    iconH: Dp,
+    rockerH: Dp,
+    dockH: Dp,
+    onNumbers: () -> Unit,
+) {
+    Header(
+        state,
+        onSettings = {},
+        modifier = Modifier.fillMaxWidth().height(headerH),
+        showSettings = false,
+    )
+    Row(
+        Modifier.fillMaxWidth().height(powerH),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PowerButton(powerH) { model.pressHyundai(HyundaiKey.POWER) }
+        RoundAction(Glyph.Speaker, "Без звука", powerH) { model.pressHyundai(HyundaiKey.MUTE) }
+    }
+    Box(Modifier.fillMaxWidth().height(pad), contentAlignment = Alignment.Center) {
+        Joypad(
+            pad = pad,
+            onUp = { model.pressHyundai(HyundaiKey.UP) },
+            onDown = { model.pressHyundai(HyundaiKey.DOWN) },
+            onLeft = { model.pressHyundai(HyundaiKey.LEFT) },
+            onRight = { model.pressHyundai(HyundaiKey.RIGHT) },
+            onOk = { model.pressHyundai(HyundaiKey.ENTER) },
+        )
+        RoundLabel(
+            "123",
+            Modifier.align(Alignment.CenterStart).size(minOf(42.dp, pad * 0.28f)),
+            onPress = onNumbers,
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth().height(iconH),
+        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundAction(Glyph.Back, "Назад", iconH) { model.pressHyundai(HyundaiKey.BACK) }
+        RoundAction(Glyph.Grid, "Меню", iconH) { model.pressHyundai(HyundaiKey.MENU) }
+        RoundAction(Glyph.Source, "Выход", iconH) { model.pressHyundai(HyundaiKey.EXIT) }
+    }
+    Row(
+        Modifier.fillMaxWidth().height(rockerH),
+        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+    ) {
+        HyundaiRocker(
+            title = "Громкость",
+            up = HyundaiKey.VOL_UP,
+            middle = HyundaiKey.MUTE,
+            down = HyundaiKey.VOL_DOWN,
+            middleGlyph = Glyph.Speaker,
+            onKey = model::pressHyundai,
+            modifier = Modifier.fillMaxHeight(),
+        )
+        HyundaiRocker(
+            title = "Каналы",
+            up = HyundaiKey.CH_UP,
+            middle = null,
+            down = HyundaiKey.CH_DOWN,
+            middleGlyph = null,
+            onKey = model::pressHyundai,
+            modifier = Modifier.fillMaxHeight(),
+        )
+    }
+    HyundaiDock(model::pressHyundai, dockH)
+}
+
+@Composable
+private fun RoundAction(glyph: Glyph, label: String, size: Dp, onPress: () -> Unit) {
+    Pressable(
+        onPress = onPress,
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        description = label,
+    ) {
+        GlyphIcon(glyph, Ink, Modifier.size(size * 0.42f))
+    }
+}
+
+@Composable
+private fun HyundaiRocker(
+    title: String,
+    up: HyundaiKey,
+    middle: HyundaiKey?,
+    down: HyundaiKey,
+    middleGlyph: Glyph?,
+    onKey: (HyundaiKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(FaceBrush)
+                .border(1.dp, Line, RoundedCornerShape(28.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GlyphIcon(Glyph.Settings, Ink, Modifier.size(20.dp))
+            HyundaiKeyFace(up, onKey, Modifier.fillMaxWidth().weight(1f)) {
+                GlyphIcon(if (up == HyundaiKey.CH_UP) Glyph.ChevronUp else Glyph.Plus, Ink, Modifier.size(20.dp))
+            }
+            if (middle != null) {
+                HyundaiKeyFace(middle, onKey, Modifier.fillMaxWidth().weight(0.85f)) {
+                    if (middleGlyph != null) GlyphIcon(middleGlyph, Muted, Modifier.size(22.dp))
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().weight(0.85f), contentAlignment = Alignment.Center) {
+                    Text("P", color = Muted, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            HyundaiKeyFace(down, onKey, Modifier.fillMaxWidth().weight(1f)) {
+                GlyphIcon(if (down == HyundaiKey.CH_DOWN) Glyph.ChevronDown else Glyph.Minus, Ink, Modifier.size(20.dp))
+            }
+        }
+        Text(title, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun HyundaiKeyFace(
+    key: HyundaiKey,
+    onKey: (HyundaiKey) -> Unit,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Pressable(
+        onPress = { onKey(key) },
+        modifier = modifier,
+        repeat = key.repeat,
+        shape = RoundedCornerShape(0.dp),
+        brush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
+        border = null,
+        description = key.name,
+        content = content,
+    )
+}
+
+@Composable
+private fun HyundaiDock(onKey: (HyundaiKey) -> Unit, height: Dp) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(26.dp))
+            .background(FaceBrush)
+            .border(1.dp, Line, RoundedCornerShape(26.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HyundaiDockSlot("Инфо", Modifier.weight(1f).fillMaxHeight()) { onKey(HyundaiKey.INFO) }
+        Box(Modifier.width(1.dp).height(height * 0.45f).background(Line))
+        HyundaiDockSlot("Гид", Modifier.weight(1f).fillMaxHeight()) { onKey(HyundaiKey.GUIDE) }
+    }
+}
+
+@Composable
+private fun HyundaiDockSlot(label: String, modifier: Modifier, onPress: () -> Unit) {
+    Pressable(
+        onPress = onPress,
+        modifier = modifier,
+        shape = RoundedCornerShape(0.dp),
+        brush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
+        border = null,
+        description = label,
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HyundaiDigits(onKey: (HyundaiKey) -> Unit, onClose: () -> Unit) {
+    val digits = listOf(
+        "1" to HyundaiKey.NUM_1,
+        "2" to HyundaiKey.NUM_2,
+        "3" to HyundaiKey.NUM_3,
+        "4" to HyundaiKey.NUM_4,
+        "5" to HyundaiKey.NUM_5,
+        "6" to HyundaiKey.NUM_6,
+        "7" to HyundaiKey.NUM_7,
+        "8" to HyundaiKey.NUM_8,
+        "9" to HyundaiKey.NUM_9,
+    )
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = SheetBg, contentColor = Ink) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Цифры", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            digits.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, key) ->
+                        SheetKey(label, { onKey(key) }, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SheetKey("0", { onKey(HyundaiKey.NUM_0) }, Modifier.weight(1f).fillMaxHeight())
+                SheetKey("Ок", { onKey(HyundaiKey.ENTER) }, Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }
@@ -617,7 +906,14 @@ private fun Halo(modifier: Modifier) {
 }
 
 @Composable
-private fun Joypad(onKey: (RemoteKey) -> Unit, pad: Dp) {
+private fun Joypad(
+    pad: Dp,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onLeft: () -> Unit,
+    onRight: () -> Unit,
+    onOk: () -> Unit,
+) {
     Box(Modifier.size(pad), contentAlignment = Alignment.Center) {
         Canvas(Modifier.align(Alignment.Center).size(pad + 16.dp)) {
             val disc = (size.minDimension - 16.dp.toPx()) / 2f
@@ -655,21 +951,21 @@ private fun Joypad(onKey: (RemoteKey) -> Unit, pad: Dp) {
                 .background(Brush.radialGradient(listOf(Color(0xFF232A3A), Color(0xFF121722))))
                 .border(1.dp, Color(0xFF2C3548), CircleShape),
         )
-        PadZone(RemoteKey.UP, "Вверх", Modifier.align(Alignment.TopCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onKey) {
+        PadZone("Вверх", true, Modifier.align(Alignment.TopCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onUp) {
             GlyphIcon(Glyph.ChevronUp, Ink, Modifier.size(22.dp))
         }
-        PadZone(RemoteKey.DOWN, "Вниз", Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onKey) {
+        PadZone("Вниз", true, Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onDown) {
             GlyphIcon(Glyph.ChevronDown, Ink, Modifier.size(22.dp))
         }
-        PadZone(RemoteKey.LEFT, "Влево", Modifier.align(Alignment.CenterStart).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onKey) {
+        PadZone("Влево", true, Modifier.align(Alignment.CenterStart).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onLeft) {
             ChevronSide(left = true)
         }
-        PadZone(RemoteKey.RIGHT, "Вправо", Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onKey) {
+        PadZone("Вправо", true, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onRight) {
             ChevronSide(left = false)
         }
         val ok = (pad * 0.34f).coerceIn(40.dp, 96.dp)
         Pressable(
-            onPress = { onKey(RemoteKey.ENTER) },
+            onPress = onOk,
             modifier = Modifier.size(ok),
             shape = CircleShape,
             brush = Brush.radialGradient(listOf(Color(0xFF2C3344), Color(0xFF1A1F2C))),
@@ -695,16 +991,16 @@ private fun ChevronSide(left: Boolean) {
 
 @Composable
 private fun PadZone(
-    key: RemoteKey,
     label: String,
+    repeat: Boolean,
     modifier: Modifier,
-    onKey: (RemoteKey) -> Unit,
+    onPress: () -> Unit,
     icon: @Composable BoxScope.() -> Unit,
 ) {
     Pressable(
-        onPress = { onKey(key) },
+        onPress = onPress,
         modifier = modifier,
-        repeat = key.repeat,
+        repeat = repeat,
         shape = RoundedCornerShape(20.dp),
         brush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
         border = null,

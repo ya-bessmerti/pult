@@ -1,6 +1,7 @@
 package app.pult.remote
 
 import app.pult.remote.protocol.Commands
+import app.pult.remote.protocol.HyundaiKey
 import app.pult.remote.protocol.Ipv4
 import app.pult.remote.protocol.IrStyle
 import app.pult.remote.protocol.RemoteKey
@@ -23,6 +24,16 @@ class SamsungIrTest {
         assertEquals(560, pattern[2])
         assertEquals(1_690, pattern[3])
         assertEquals(RemoteKey.POWER.ir, SamsungIr.decode(pattern))
+    }
+
+    @Test
+    fun hyundaiPowerUsesNecHeaderAndRoundTrips() {
+        val pattern = SamsungIr.pattern(HyundaiKey.POWER.ir, IrStyle.NEC)
+        assertEquals(9_000, pattern[0])
+        assertEquals(4_500, pattern[1])
+        assertEquals(HyundaiKey.POWER.ir, SamsungIr.decode(pattern))
+        assertTrue(HyundaiKey.VOL_UP.repeat)
+        assertFalse(HyundaiKey.MUTE.repeat)
     }
 
     @Test
