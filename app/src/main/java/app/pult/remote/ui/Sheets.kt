@@ -161,6 +161,131 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
+    var ip by rememberSaveable { mutableStateOf(state.atvHost.orEmpty()) }
+    var code by rememberSaveable { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = model::closeSheet,
+        containerColor = Color(0xFF12151C),
+        contentColor = Paper,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Text("Hyundai по Wi-Fi", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Телефон и телевизор в одной сети. В первый раз на экране появится код из шести символов — введите его здесь.",
+                color = Muted,
+                fontSize = 14.sp,
+            )
+            state.phoneIp?.let {
+                Text("Телефон: $it", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            if (state.awaitingCode) {
+                Spacer(Modifier.height(12.dp))
+                Note(
+                    "На телевизоре показан код. Введите его здесь, пока он не погас.",
+                    color = Color(0xFFE2B340),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { raw ->
+                        code = raw.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Код с экрана") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (code.length == 6) model.submitHyundaiCode(code) }),
+                    colors = fieldColors(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { model.submitHyundaiCode(code) },
+                    enabled = code.length == 6 && !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Paper, contentColor = Color(0xFF141416)),
+                ) {
+                    Text(if (state.busy) "Проверяю…" else "Подтвердить код")
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = model::searchHyundai,
+                enabled = !state.searching,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Paper, contentColor = Color(0xFF141416)),
+            ) {
+                if (state.searching) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color(0xFF141416),
+                    )
+                    Text("  Ищу в сети…", fontSize = 15.sp)
+                } else {
+                    Text("Найти телевизор", fontSize = 15.sp)
+                }
+            }
+            state.found.forEach { tv ->
+                Spacer(Modifier.height(8.dp))
+                TvRow(tv) { model.connectHyundai(tv.host) }
+            }
+            state.atvHost?.takeIf { saved -> state.found.none { it.host == saved } }?.let { saved ->
+                Spacer(Modifier.height(8.dp))
+                TvRow(TvInfo(saved, "Hyundai", "", "", false)) { model.connectHyundai(saved) }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = ip,
+                onValueChange = { ip = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("IP телевизора") },
+                placeholder = { Text("192.168.0.20") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { model.connectHyundai(ip) }),
+                colors = fieldColors(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { model.connectHyundai(ip) },
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E2E32), contentColor = Paper),
+            ) {
+                Text(if (state.busy) "Подключаюсь…" else "Подключить по IP")
+            }
+            if (state.atvReady) {
+                TextButton(onClick = model::disconnectHyundai, modifier = Modifier.fillMaxWidth()) {
+                    Text("Отключить Wi-Fi", color = Muted)
+                }
+            }
+            if (state.error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(state.error, color = Red, fontSize = 14.sp)
+            }
+            if (state.irAvailable) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Если телевизор не в сети, кнопки уходят через инфракрасный порт. Наведите верх телефона на Hyundai.",
+                    color = Muted,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun InfraredCard(state: RemoteUi, model: RemoteViewModel) {
     Column(

@@ -28,11 +28,21 @@ class TvFinder(context: Context) {
 
     fun localIp(): String? = localIpv4()?.hostAddress
 
+    suspend fun androidTvs(): SearchResult = withContext(Dispatchers.IO) {
+        val local = localIpv4() ?: return@withContext SearchResult.NoWifi
+        val ips = scanSubnet(local, 6466, 280)
+        SearchResult.Found(
+            ips.map { ip ->
+                TvInfo(host = ip, name = "Hyundai", model = "", mac = "", tokenAuth = false)
+            },
+        )
+    }
+
     suspend fun search(): SearchResult = withContext(Dispatchers.IO) {
         val local = localIpv4() ?: return@withContext SearchResult.NoWifi
         val ips = coroutineScope {
             val fromSsdp = async { ssdp() }
-            val fromScan = async { scanSubnet(local) }
+            val fromScan = async { scanSubnet(local, 8001, 280) }
             (fromSsdp.await() + fromScan.await()).distinct()
         }
         val tvs = coroutineScope {
@@ -107,7 +117,7 @@ class TvFinder(context: Context) {
         return found.toList()
     }
 
-    private suspend fun scanSubnet(local: Inet4Address): List<String> = coroutineScope {
+    private suspend fun scanSubnet(local: Inet4Address, port: Int, timeoutMs: Int): List<String> = coroutineScope {
         val address = local.hostAddress ?: return@coroutineScope emptyList()
         val prefix = address.substringBeforeLast('.')
         val self = address.substringAfterLast('.').toIntOrNull()
@@ -116,7 +126,7 @@ class TvFinder(context: Context) {
             .map { host ->
                 async(Dispatchers.IO) {
                     val ip = "$prefix.$host"
-                    if (portOpen(ip, 8001, 280)) ip else null
+                    if (portOpen(ip, port, timeoutMs)) ip else null
                 }
             }
             .awaitAll()

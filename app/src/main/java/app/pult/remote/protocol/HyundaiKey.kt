@@ -37,3 +37,33 @@ enum class HyundaiKey(
     GUIDE(0x00FB926D),
     INFO(0x00FB1AE5),
 }
+
+/** Android key codes the Android TV remote protocol understands. */
+fun HyundaiKey.androidKey(): Int = when (this) {
+    HyundaiKey.POWER -> 26
+    HyundaiKey.NUM_0 -> 7
+    HyundaiKey.NUM_1 -> 8
+    HyundaiKey.NUM_2 -> 9
+    HyundaiKey.NUM_3 -> 10
+    HyundaiKey.NUM_4 -> 11
+    HyundaiKey.NUM_5 -> 12
+    HyundaiKey.NUM_6 -> 13
+    HyundaiKey.NUM_7 -> 14
+    HyundaiKey.NUM_8 -> 15
+    HyundaiKey.NUM_9 -> 16
+    HyundaiKey.VOL_UP -> 24
+    HyundaiKey.VOL_DOWN -> 25
+    HyundaiKey.MUTE -> 164
+    HyundaiKey.CH_UP -> 166
+    HyundaiKey.CH_DOWN -> 167
+    HyundaiKey.UP -> 19
+    HyundaiKey.DOWN -> 20
+    HyundaiKey.LEFT -> 21
+    HyundaiKey.RIGHT -> 22
+    HyundaiKey.ENTER -> 23
+    HyundaiKey.BACK -> 4
+    HyundaiKey.MENU -> 82
+    HyundaiKey.EXIT -> 111
+    HyundaiKey.GUIDE -> 172
+    HyundaiKey.INFO -> 165
+}

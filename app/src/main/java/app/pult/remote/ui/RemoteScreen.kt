@@ -283,7 +283,7 @@ fun RemoteScreen(model: RemoteViewModel) {
             }
         }
         if (state.sheet == Sheet.Connect) {
-            ConnectSheet(state, model)
+            if (state.brand == TvBrand.HYUNDAI) HyundaiSheet(state, model) else ConnectSheet(state, model)
         }
         if (numbers && state.brand == TvBrand.HYUNDAI) {
             HyundaiDigits(onKey = model::pressHyundai, onClose = { numbers = false })
@@ -318,9 +318,10 @@ private fun Header(
         link is Link.Network -> link.info.title
         else -> state.saved?.title ?: "Samsung"
     }
-    val connecting = state.busy || state.searching || state.pendingAllow
+    val connecting = state.busy || state.searching || state.pendingAllow || state.awaitingCode
+    val live = state.atvReady || link is Link.Network
     val dotTarget = when {
-        link is Link.Network && !connecting -> Live
+        live && !connecting -> Live
         link is Link.Infrared -> Accent
         connecting -> Amber
         state.error != null -> PowerRed
@@ -336,9 +337,11 @@ private fun Header(
     )
     val status = when {
         state.pendingAllow -> "Ждём разрешение"
+        state.awaitingCode && !state.error.isNullOrBlank() -> state.error
+        state.awaitingCode -> "Код на экране"
         connecting -> state.status
-        state.error != null && link !is Link.Network -> state.error
-        link is Link.Network -> "Подключено"
+        state.error != null && !live -> state.error
+        live -> "Подключено"
         link is Link.Infrared -> "ИК-порт"
         else -> state.status
     }
@@ -378,7 +381,7 @@ private fun Header(
                     )
                     Text(
                         status,
-                        color = if (state.error != null && link !is Link.Network) PowerRed else Muted,
+                        color = if (state.error != null && !live) PowerRed else Muted,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -445,9 +448,8 @@ private fun HyundaiBody(
 ) {
     Header(
         state,
-        onSettings = {},
+        onSettings = { model.openSheet(Sheet.Connect) },
         modifier = Modifier.fillMaxWidth().height(headerH),
-        showSettings = false,
     )
     Row(
         Modifier.fillMaxWidth().height(powerH),

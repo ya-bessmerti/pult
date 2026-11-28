@@ -53,6 +53,12 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_BRAND, if (brand == TvBrand.HYUNDAI) "hyundai" else "samsung").apply()
     }
 
+    fun atvHost(): String? = prefs.getString(KEY_ATV, null)?.takeIf { it.isNotBlank() }
+
+    fun saveAtvHost(host: String) {
+        prefs.edit().putString(KEY_ATV, host).apply()
+    }
+
     private fun tokenKey(host: String) = "token_$host"
 
     private companion object {
@@ -62,5 +68,6 @@ class RemoteStore(context: Context) {
         const val KEY_MAC = "mac"
         const val KEY_IR = "ir"
         const val KEY_BRAND = "brand"
+        const val KEY_ATV = "atv_host"
     }
 }
