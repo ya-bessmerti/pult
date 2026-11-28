@@ -128,9 +128,9 @@ fun RemoteScreen(model: RemoteViewModel) {
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val side = (maxWidth * 0.08f).coerceIn(28.dp, 56.dp)
+            val side = 32.dp
             val content = maxWidth - side * 2
-            val pad = (content - 136.dp).coerceIn(112.dp, 252.dp)
+            val pad = (content - 64.dp).coerceIn(148.dp, 280.dp)
             val viewport = maxHeight
             Column(
                 Modifier
@@ -142,8 +142,8 @@ fun RemoteScreen(model: RemoteViewModel) {
                         .fillMaxWidth()
                         .heightIn(min = viewport)
                         .padding(horizontal = side)
-                        .padding(top = 6.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(top = 4.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Header(state, onSettings = { model.openSheet(Sheet.Connect) })
                     Row(
@@ -172,7 +172,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -184,14 +184,13 @@ fun RemoteScreen(model: RemoteViewModel) {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundLabel("123", Modifier.size(56.dp), onPress = { numbers = true })
-                        Spacer(Modifier.width(12.dp))
+                        RoundLabel("123", Modifier.size(52.dp), onPress = { numbers = true })
+                        Spacer(Modifier.width(10.dp))
                         Joypad(model::press, pad)
-                        Spacer(Modifier.width(68.dp))
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                     ) {
                         RoundIcon(Glyph.Back, "Назад", RemoteKey.RETURN, model::press)
                         RoundIcon(Glyph.Home, "Домой", RemoteKey.HOME, model::press)
@@ -199,7 +198,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Rocker(
