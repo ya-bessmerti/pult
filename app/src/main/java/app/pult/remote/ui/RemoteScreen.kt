@@ -128,8 +128,9 @@ fun RemoteScreen(model: RemoteViewModel) {
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val content = maxWidth - 32.dp
-            val pad = (content - 140.dp).coerceIn(136.dp, 268.dp)
+            val side = (maxWidth * 0.08f).coerceIn(28.dp, 56.dp)
+            val content = maxWidth - side * 2
+            val pad = (content - 136.dp).coerceIn(112.dp, 252.dp)
             val viewport = maxHeight
             Column(
                 Modifier
@@ -140,7 +141,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = viewport)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = side)
                         .padding(top = 6.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -171,7 +172,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
