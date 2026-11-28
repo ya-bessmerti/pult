@@ -51,25 +51,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             irAvailable = irOn,
             irStyle = store.irStyle(),
             saved = saved,
-            link = if (saved == null && irOn) Link.Infrared else Link.None,
-            status = when {
-                saved != null -> "Подключаюсь…"
-                irOn -> "ИК-порт"
-                else -> "Нет связи"
-            },
-            hint = when {
-                saved != null -> saved.host
-                irOn -> "Наведите верх телефона на телевизор"
-                else -> "Подключите телевизор по Wi-Fi"
-            },
+            link = Link.None,
+            status = if (saved != null) "Подключаюсь…" else "Ищу телевизор…",
+            hint = "Телефон и телевизор в одной Wi-Fi сети",
             busy = saved != null,
-            sheet = if (saved == null && !irOn) Sheet.Connect else null,
         )
         viewModelScope.launch(Dispatchers.IO) {
             val ip = finder.localIp()
             _state.update { it.copy(phoneIp = ip) }
         }
-        if (saved != null) connect(saved.host)
+        if (saved != null) connect(saved.host) else search(autoConnect = true)
     }
 
     fun press(key: RemoteKey) {
@@ -80,8 +71,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     Link.Infrared -> emitIr(key)
                     is Link.Network -> deliver(link.info, key)
                     Link.None -> {
-                        if (_state.value.irAvailable) emitIr(key)
-                        else if (!_state.value.busy) _state.update { it.copy(sheet = Sheet.Connect) }
+                        if (!_state.value.busy && !_state.value.searching) search(autoConnect = true)
+                        _state.update { it.copy(sheet = Sheet.Connect) }
                     }
                 }
             } finally {
@@ -99,7 +90,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 val link = _state.value.link
                 if (link !is Link.Network || !session.ready) {
                     _state.update {
-                        it.copy(error = "Текст уходит только по Wi-Fi, когда телевизор уже подключён.")
+                        it.copy(error = "Сначала подключите телевизор по Wi-Fi, в одной сети с телефоном.")
                     }
                 } else {
                     session.send(Commands.text(text))
@@ -110,30 +101,52 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun search() {
+    fun search(autoConnect: Boolean = false) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            _state.update { it.copy(searching = true, error = null, sheet = Sheet.Connect) }
+            _state.update {
+                val already = it.link is Link.Network
+                it.copy(
+                    searching = true,
+                    error = null,
+                    sheet = if (autoConnect) it.sheet else Sheet.Connect,
+                    status = if (already) it.status else "Ищу телевизор…",
+                    hint = if (already) it.hint else "Телефон и телевизор в одной Wi-Fi сети",
+                )
+            }
             val ip = withContext(Dispatchers.IO) { finder.localIp() }
             when (val result = finder.search()) {
                 SearchResult.NoWifi -> _state.update {
                     it.copy(
                         searching = false,
                         phoneIp = null,
-                        error = "Телефон не в Wi-Fi. Подключите его к сети телевизора.",
+                        sheet = Sheet.Connect,
+                        status = "Нет Wi-Fi",
+                        hint = "Подключите телефон к сети телевизора",
+                        error = "Телефон не в Wi-Fi. Нужна та же сеть, что у телевизора.",
                     )
                 }
-                is SearchResult.Found -> _state.update {
-                    it.copy(
-                        searching = false,
-                        phoneIp = ip,
-                        found = result.tvs,
-                        error = if (result.tvs.isEmpty()) {
-                            "Телевизоры не нашлись. Введите IP вручную."
-                        } else {
-                            null
-                        },
-                    )
+                is SearchResult.Found -> {
+                    _state.update { it.copy(searching = false, phoneIp = ip, found = result.tvs) }
+                    when {
+                        autoConnect && result.tvs.size == 1 -> connect(result.tvs.first().host)
+                        result.tvs.isEmpty() -> _state.update {
+                            it.copy(
+                                sheet = Sheet.Connect,
+                                status = if (it.link is Link.Network) it.status else "Телевизор не найден",
+                                hint = "Введите IP из меню телевизора",
+                                error = "В этой Wi-Fi сети телевизор не нашёлся. Включите его и введите IP.",
+                            )
+                        }
+                        else -> _state.update {
+                            it.copy(
+                                sheet = Sheet.Connect,
+                                status = if (it.link is Link.Network) it.status else "Выберите телевизор",
+                                hint = "Найден в вашей Wi-Fi сети",
+                                error = null,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -192,15 +205,14 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         longConnect = false
         connectGen += 1
         session.stop()
-        val irOn = _state.value.irAvailable
         _state.update {
             it.copy(
-                link = if (irOn) Link.Infrared else Link.None,
+                link = Link.None,
                 busy = false,
                 pendingAllow = false,
                 error = null,
-                status = if (irOn) "ИК-порт" else "Нет связи",
-                hint = if (irOn) "Наведите верх телефона на телевизор" else "Подключите телевизор по Wi-Fi",
+                status = "Нет связи",
+                hint = "Телефон и телевизор в одной Wi-Fi сети",
             )
         }
     }

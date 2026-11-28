@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -72,6 +75,7 @@ private val PowerRed = Color(0xFFE23D3D)
 fun RemoteScreen(model: RemoteViewModel) {
     val state by model.state.collectAsState()
     var letters by rememberSaveable { mutableStateOf("") }
+    var numbers by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -111,77 +115,62 @@ fun RemoteScreen(model: RemoteViewModel) {
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                KeyRow(
-                    listOf(
-                        "Питание" to RemoteKey.POWER,
-                        "Домой" to RemoteKey.HOME,
-                        "Назад" to RemoteKey.RETURN,
-                        "Плей" to RemoteKey.PLAY,
-                        "Звук" to RemoteKey.MUTE,
-                    ),
-                    onKey = model::press,
-                    modifier = Modifier.weight(0.85f),
-                )
+                Row(Modifier.weight(0.62f).fillMaxWidth()) {
+                    KeyCell("Питание", RemoteKey.POWER, model::press, Modifier.weight(0.42f).fillMaxHeight())
+                    Box(Modifier.weight(0.58f))
+                }
                 Row(
-                    Modifier.weight(2.15f).fillMaxWidth(),
+                    Modifier.weight(0.62f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    DirectionPad(model::press, Modifier.weight(1.35f).fillMaxHeight())
-                    Column(
-                        Modifier.weight(0.7f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    PlainCell("123", { numbers = true }, Modifier.weight(0.7f).fillMaxHeight())
+                    Row(
+                        Modifier.weight(1.35f).fillMaxHeight(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        KeyCell("Гром +", RemoteKey.VOL_UP, model::press, Modifier.weight(1f), repeat = true)
-                        KeyCell("Гром −", RemoteKey.VOL_DOWN, model::press, Modifier.weight(1f), repeat = true)
-                        KeyCell("Кан +", RemoteKey.CH_UP, model::press, Modifier.weight(1f), repeat = true)
-                        KeyCell("Кан −", RemoteKey.CH_DOWN, model::press, Modifier.weight(1f), repeat = true)
+                        ColorCell("Красн", Color(0xFFD64545), RemoteKey.RED, model::press, Modifier.weight(1f))
+                        ColorCell("Зел", Color(0xFF3CB46A), RemoteKey.GREEN, model::press, Modifier.weight(1f))
+                        ColorCell("Жёлт", Color(0xFFE2C14A), RemoteKey.YELLOW, model::press, Modifier.weight(1f))
+                        ColorCell("Син", Color(0xFF4C8DFF), RemoteKey.BLUE, model::press, Modifier.weight(1f))
                     }
                 }
-                KeyRow(
-                    listOf(
-                        "1" to RemoteKey.NUM_1,
-                        "2" to RemoteKey.NUM_2,
-                        "3" to RemoteKey.NUM_3,
-                        "4" to RemoteKey.NUM_4,
-                        "5" to RemoteKey.NUM_5,
-                    ),
-                    onKey = model::press,
-                    modifier = Modifier.weight(0.7f),
-                )
-                KeyRow(
-                    listOf(
-                        "6" to RemoteKey.NUM_6,
-                        "7" to RemoteKey.NUM_7,
-                        "8" to RemoteKey.NUM_8,
-                        "9" to RemoteKey.NUM_9,
-                        "0" to RemoteKey.NUM_0,
-                    ),
-                    onKey = model::press,
-                    modifier = Modifier.weight(0.7f),
-                )
-                KeyRow(
-                    listOf(
-                        "Источник" to RemoteKey.SOURCE,
-                        "HDMI" to RemoteKey.HDMI,
-                        "Меню" to RemoteKey.MENU,
-                        "Выход" to RemoteKey.EXIT,
-                    ),
-                    onKey = model::press,
-                    modifier = Modifier.weight(0.7f),
-                )
+                DirectionPad(model::press, Modifier.weight(2.3f).fillMaxWidth())
                 Row(
-                    Modifier.weight(0.65f).fillMaxWidth(),
+                    Modifier.weight(0.85f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    KeyCell("Назад", RemoteKey.RETURN, model::press, Modifier.weight(1f).fillMaxHeight())
+                    KeyCell(
+                        "Домой",
+                        RemoteKey.HOME,
+                        model::press,
+                        Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp),
+                    )
+                    KeyCell("Плей", RemoteKey.PLAY, model::press, Modifier.weight(1f).fillMaxHeight())
+                }
+                Row(
+                    Modifier.weight(1.25f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ColorCell("Красн", Color(0xFFD64545), RemoteKey.RED, model::press, Modifier.weight(1f))
-                    ColorCell("Зел", Color(0xFF3CB46A), RemoteKey.GREEN, model::press, Modifier.weight(1f))
-                    ColorCell("Жёлт", Color(0xFFE2C14A), RemoteKey.YELLOW, model::press, Modifier.weight(1f))
-                    ColorCell("Син", Color(0xFF4C8DFF), RemoteKey.BLUE, model::press, Modifier.weight(1f))
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KeyCell("Гром +", RemoteKey.VOL_UP, model::press, Modifier.weight(1f).fillMaxWidth(), repeat = true)
+                        KeyCell("Звук", RemoteKey.MUTE, model::press, Modifier.weight(0.7f).fillMaxWidth())
+                        KeyCell("Гром −", RemoteKey.VOL_DOWN, model::press, Modifier.weight(1f).fillMaxWidth(), repeat = true)
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KeyCell("Кан +", RemoteKey.CH_UP, model::press, Modifier.weight(1f).fillMaxWidth(), repeat = true)
+                        Box(Modifier.weight(0.7f))
+                        KeyCell("Кан −", RemoteKey.CH_DOWN, model::press, Modifier.weight(1f).fillMaxWidth(), repeat = true)
+                    }
                 }
             }
         }
         if (state.sheet == Sheet.Connect) {
             ConnectSheet(state, model)
+        }
+        if (numbers) {
+            NumberSheet(onKey = model::press, onClose = { numbers = false })
         }
     }
 }
@@ -290,17 +279,65 @@ private fun LetterBar(
 }
 
 @Composable
-private fun KeyRow(
-    keys: List<Pair<String, RemoteKey>>,
-    onKey: (RemoteKey) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun PlainCell(label: String, onClick: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(KeyFace)
+            .remotePress(repeat = false, onPress = onClick)
+            .semantics { role = Role.Button; contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        keys.forEach { (label, key) ->
-            KeyCell(label, key, onKey, Modifier.weight(1f).fillMaxHeight(), repeat = key.repeat)
+        Text(label, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NumberSheet(onKey: (RemoteKey) -> Unit, onClose: () -> Unit) {
+    val digits = listOf(
+        "1" to RemoteKey.NUM_1,
+        "2" to RemoteKey.NUM_2,
+        "3" to RemoteKey.NUM_3,
+        "4" to RemoteKey.NUM_4,
+        "5" to RemoteKey.NUM_5,
+        "6" to RemoteKey.NUM_6,
+        "7" to RemoteKey.NUM_7,
+        "8" to RemoteKey.NUM_8,
+        "9" to RemoteKey.NUM_9,
+    )
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        containerColor = Color(0xFF1C1C1F),
+        contentColor = Paper,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Цифры", color = Paper, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            digits.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, key) ->
+                        KeyCell(label, key, onKey, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeyCell("0", RemoteKey.NUM_0, onKey, Modifier.weight(1f).fillMaxHeight())
+                KeyCell("Ок", RemoteKey.ENTER, onKey, Modifier.weight(1f).fillMaxHeight())
+            }
+            Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeyCell("Источник", RemoteKey.SOURCE, onKey, Modifier.weight(1f).fillMaxHeight())
+                KeyCell("HDMI", RemoteKey.HDMI, onKey, Modifier.weight(1f).fillMaxHeight())
+            }
+            Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeyCell("Меню", RemoteKey.MENU, onKey, Modifier.weight(1f).fillMaxHeight())
+                KeyCell("Выход", RemoteKey.EXIT, onKey, Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }

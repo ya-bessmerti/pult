@@ -68,7 +68,7 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
             Text("Связь", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Bluetooth этого пульта закрыт: телефон не встаёт на его место. Те же кнопки уходят через инфракрасный порт или по Wi-Fi.",
+                "Кнопки управляют телевизором по Wi-Fi, когда телефон и телевизор в одной сети. На экране телевизора нажмите «Разрешить».",
                 color = Muted,
                 fontSize = 14.sp,
             )
@@ -80,8 +80,6 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
                 )
                 Spacer(Modifier.height(12.dp))
             }
-            InfraredCard(state, model)
-            Spacer(Modifier.height(18.dp))
             Text("По Wi-Fi", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             Text(
@@ -157,6 +155,8 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
                 color = Muted,
                 fontSize = 13.sp,
             )
+            Spacer(Modifier.height(18.dp))
+            InfraredCard(state, model)
         }
     }
 }
