@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,13 +44,10 @@ import app.pult.remote.model.Link
 import app.pult.remote.model.RemoteUi
 import app.pult.remote.model.TvInfo
 import app.pult.remote.protocol.IrStyle
-import app.pult.remote.protocol.RemoteKey
 
 private val Paper = Color(0xFFE8E8EA)
 private val Muted = Color(0xFFA0A0A6)
 private val Red = Color(0xFFE23D3D)
-private val Field = Color(0xFF2A2A2E)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
@@ -255,114 +250,6 @@ private fun Note(text: String, color: Color) {
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
             .padding(12.dp),
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun PadSheet(state: RemoteUi, model: RemoteViewModel) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val digits = listOf(
-        "1" to RemoteKey.NUM_1,
-        "2" to RemoteKey.NUM_2,
-        "3" to RemoteKey.NUM_3,
-        "4" to RemoteKey.NUM_4,
-        "5" to RemoteKey.NUM_5,
-        "6" to RemoteKey.NUM_6,
-        "7" to RemoteKey.NUM_7,
-        "8" to RemoteKey.NUM_8,
-        "9" to RemoteKey.NUM_9,
-    )
-    ModalBottomSheet(
-        onDismissRequest = model::closeSheet,
-        containerColor = Color(0xFF1C1C1F),
-        contentColor = Paper,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-        ) {
-            Text("Цифры", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            digits.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (label, key) ->
-                        Digit(label, Modifier.weight(1f)) { model.press(key) }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Digit("Пред.", Modifier.weight(1f)) { model.press(RemoteKey.PRE_CH) }
-                Digit("0", Modifier.weight(1f)) { model.press(RemoteKey.NUM_0) }
-                Digit("Ок", Modifier.weight(1f)) { model.press(RemoteKey.ENTER) }
-            }
-            Spacer(Modifier.height(14.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val extras = listOf(
-                    "Источник" to RemoteKey.SOURCE,
-                    "HDMI" to RemoteKey.HDMI,
-                    "Без звука" to RemoteKey.MUTE,
-                    "Гид" to RemoteKey.GUIDE,
-                    "Меню" to RemoteKey.MENU,
-                    "Выход" to RemoteKey.EXIT,
-                    "Инфо" to RemoteKey.INFO,
-                )
-                extras.forEach { (label, key) ->
-                    OutlinedButton(onClick = { model.press(key) }) {
-                        Text(label, color = Paper)
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Текст на телевизор") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    model.sendText(text)
-                    text = ""
-                }),
-                colors = fieldColors(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    model.sendText(text)
-                    text = ""
-                },
-                enabled = state.link is Link.Network,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Paper, contentColor = Color(0xFF141416)),
-            ) {
-                Text("Отправить")
-            }
-            Text(
-                "Цифры работают и через ИК. Строка поиска уходит только по Wi-Fi.",
-                color = Muted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Digit(label: String, modifier: Modifier, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(52.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Field, contentColor = Paper),
-    ) {
-        Text(label, fontSize = 16.sp)
-    }
 }
 
 @Composable

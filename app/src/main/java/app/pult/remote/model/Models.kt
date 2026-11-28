@@ -19,7 +19,7 @@ sealed interface Link {
     data class Network(val info: TvInfo) : Link
 }
 
-enum class Sheet { Connect, Pad }
+enum class Sheet { Connect }
 
 data class RemoteUi(
     val irAvailable: Boolean = false,
