@@ -45,16 +45,16 @@ import app.pult.remote.model.RemoteUi
 import app.pult.remote.model.TvInfo
 import app.pult.remote.protocol.IrStyle
 
-private val Paper = Color(0xFFE8E8EA)
-private val Muted = Color(0xFFA0A0A6)
-private val Red = Color(0xFFE23D3D)
+private val Paper = Color(0xFFF4F5FA)
+private val Muted = Color(0xFF9298A8)
+private val Red = Color(0xFFFF4055)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
     var ip by rememberSaveable { mutableStateOf(state.saved?.host.orEmpty()) }
     ModalBottomSheet(
         onDismissRequest = model::closeSheet,
-        containerColor = Color(0xFF1C1C1F),
+        containerColor = Color(0xFF12151C),
         contentColor = Paper,
     ) {
         Column(
