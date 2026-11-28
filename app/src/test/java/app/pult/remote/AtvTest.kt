@@ -19,10 +19,21 @@ import java.security.interfaces.RSAPublicKey
 class AtvTest {
     @Test
     fun featureMaskKeepsOnlyWhatTheTvOffered() {
-        assertEquals(34, AtvMessages.featuresToRequest(622))
+        assertEquals(98, AtvMessages.featuresToRequest(622))
         assertEquals(3, AtvMessages.featuresToRequest(3))
-        assertEquals(622, AtvMessages.featuresToRequest(0))
-        assertEquals(622, AtvMessages.featuresToRequest(1))
+        assertEquals(AtvMessages.WANTED, AtvMessages.featuresToRequest(0))
+        assertEquals(AtvMessages.WANTED, AtvMessages.featuresToRequest(1))
+    }
+
+    @Test
+    fun configureUsesTheFeatureWordTheTvAlreadyOffered() {
+        val fields = Proto.parse(AtvMessages.configure(98))
+        val nested = Proto.parse(fields.single().bytes)
+        assertEquals(98, nested.first { it.number == 1 }.varint)
+        val info = Proto.parse(nested.first { it.number == 2 }.bytes)
+        assertEquals("atvremote", info.first { it.number == 5 }.bytes.toString(Charsets.UTF_8))
+        val active = Proto.parse(Proto.parse(AtvMessages.setActive(98)).single().bytes)
+        assertEquals(98, active.single().varint)
     }
 
     @Test

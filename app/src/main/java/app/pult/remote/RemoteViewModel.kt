@@ -52,6 +52,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private var connectingHost: String? = null
 
     init {
+        atv.onScreen = { on ->
+            _state.update { current ->
+                if (current.brand != TvBrand.HYUNDAI || !current.atvReady) {
+                    current
+                } else {
+                    current.copy(atvOn = on)
+                }
+            }
+        }
         atv.onDropped = {
             _state.update { current ->
                 if (current.brand != TvBrand.HYUNDAI || !current.atvReady) {
@@ -140,8 +149,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun pressHyundai(key: HyundaiKey) {
         if (atv.ready) {
             viewModelScope.launch(Dispatchers.IO) {
+                if (key == HyundaiKey.POWER && !atv.screenOn) {
+                    if (ir.available) emitHyundai(key)
+                    val woke = atv.key(if (ir.available) 224 else key.androidKey())
+                    if (!woke) {
+                        _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
+                    }
+                    return@launch
+                }
                 if (!atv.key(key.androidKey())) {
-                    _state.update { it.copy(atvReady = false, status = "Связь прервалась") }
+                    _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
                     if (ir.available) emitHyundai(key)
                 }
             }
@@ -208,7 +225,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                                     "Введите IP из настроек телевизора"
                                 },
                                 error = if (it.irAvailable) null else "Hyundai не найден в этой сети",
-                                sheet = if (it.irAvailable) it.sheet else Sheet.Connect,
+                                sheet = Sheet.Connect,
                             )
                         }
                         else -> _state.update {
@@ -255,6 +272,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 atvReady = false,
+                atvOn = true,
                 awaitingCode = false,
                 busy = false,
                 status = if (it.irAvailable) "ИК-порт" else "Нет связи",
@@ -297,6 +315,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             busy = false,
                             atvReady = true,
+                            atvOn = atv.screenOn,
                             atvHost = host,
                             awaitingCode = false,
                             error = null,
@@ -369,6 +388,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             searching = false,
             pendingAllow = false,
             atvReady = false,
+            atvOn = true,
             awaitingCode = false,
             found = emptyList(),
             error = null,

@@ -10,15 +10,12 @@ object AtvMessages {
     private const val ROLE_INPUT = 1L
     private const val SHORT_PRESS = 3L
 
-    /** Ping, key injection and power. */
-    private const val WANTED = 1 or 2 or 32
-
-    /** Legacy clients send this feature word. Used only when the TV offers no key bit. */
-    private const val LEGACY = 622
+    /** Ping, keys, power and volume. Same set the working remote clients keep. */
+    const val WANTED = 1 or 2 or 32 or 64
 
     fun featuresToRequest(offered: Int): Int {
         val use = offered and WANTED
-        return if (offered == 0 || use and 2 == 0) LEGACY else use
+        return if (use and 2 == 0) WANTED else use
     }
 
     fun pairingRequest(clientName: String): ByteArray {
@@ -42,12 +39,10 @@ object AtvMessages {
         outer(Proto.fieldBytes(40, Proto.fieldBytes(1, digest)))
 
     fun configure(features: Int): ByteArray {
-        val info = Proto.fieldString(1, "Pult") +
-            Proto.fieldString(2, "Pult") +
-            Proto.fieldVarint(3, 1) +
-            Proto.fieldString(4, "14") +
-            Proto.fieldString(5, "app.pult.remote") +
-            Proto.fieldString(6, "1.0")
+        val info = Proto.fieldVarint(3, 1) +
+            Proto.fieldString(4, "1") +
+            Proto.fieldString(5, "atvremote") +
+            Proto.fieldString(6, "1.0.0")
         val body = Proto.fieldVarint(1, features.toLong()) + Proto.fieldBytes(2, info)
         return Proto.fieldBytes(1, body)
     }

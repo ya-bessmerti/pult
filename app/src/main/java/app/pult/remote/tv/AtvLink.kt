@@ -34,7 +34,12 @@ class AtvLink(context: android.content.Context) {
     var ready: Boolean = false
         private set
 
+    @Volatile
+    var screenOn: Boolean = false
+        private set
+
     var onDropped: (() -> Unit)? = null
+    var onScreen: ((Boolean) -> Unit)? = null
 
     private val writeLock = Any()
     private var command: SSLSocket? = null
@@ -167,6 +172,7 @@ class AtvLink(context: android.content.Context) {
         onReady: () -> Unit,
     ) {
         var becameReady = false
+        var features = AtvMessages.WANTED
         try {
             while (!socket.isClosed && !Thread.currentThread().isInterrupted) {
                 val message = try {
@@ -179,21 +185,25 @@ class AtvLink(context: android.content.Context) {
                     1 -> {
                         sawConfigure.set(true)
                         val offered = Proto.parse(fields.first().bytes).firstOrNull { it.number == 1 }?.varint?.toInt() ?: 0
-                        write(socket, AtvMessages.configure(AtvMessages.featuresToRequest(offered)))
+                        features = AtvMessages.featuresToRequest(offered)
+                        write(socket, AtvMessages.configure(features))
                     }
-                    2 -> {
-                        val active = Proto.parse(fields.first().bytes).firstOrNull { it.number == 1 }?.varint?.toInt() ?: 0
-                        write(socket, AtvMessages.setActive(if (active == 0) 622 else active))
-                        ready = true
-                        becameReady = true
-                        onReady()
-                        opened.countDown()
+                    2 -> write(socket, AtvMessages.setActive(features))
+                    40 -> {
+                        val started = Proto.parse(fields.first().bytes).firstOrNull { it.number == 1 }?.varint == 1L
+                        screenOn = started
+                        onScreen?.invoke(started)
+                        if (!becameReady) {
+                            ready = true
+                            becameReady = true
+                            onReady()
+                            opened.countDown()
+                        }
                     }
                     8 -> {
                         val nested = Proto.parse(fields.first().bytes)
                         val first = nested.firstOrNull { it.number == 1 }?.varint?.toInt() ?: 0
-                        val second = nested.firstOrNull { it.number == 2 }?.varint?.toInt()
-                        write(socket, AtvMessages.ping(first, second))
+                        write(socket, AtvMessages.ping(first, null))
                     }
                     3 -> break
                 }
