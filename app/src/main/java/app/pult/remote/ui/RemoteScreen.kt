@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,12 +34,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -128,34 +127,42 @@ fun RemoteScreen(model: RemoteViewModel) {
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val side = 20.dp
+            val tight = maxHeight < 720.dp
+            val side = if (maxWidth < 400.dp) 12.dp else 18.dp
+            val gap = if (tight) 4.dp else 8.dp
             val content = maxWidth - side * 2
-            val pad = (content * 0.58f).coerceIn(188.dp, 272.dp)
+            val headerH = if (tight) 44.dp else 56.dp
+            val pillH = if (tight) 36.dp else 46.dp
+            val powerH = if (tight) 46.dp else 60.dp
+            val iconH = if (tight) 40.dp else 52.dp
+            val rowH = if (tight) 34.dp else 44.dp
+            val dockH = if (tight) 38.dp else 48.dp
+            val bars = headerH + pillH + powerH + iconH + rowH + rowH + dockH + gap * 8 + 6.dp
+            val rest = (maxHeight - bars).coerceAtLeast(0.dp)
+            val rockerH = (rest * 0.36f).coerceAtMost(168.dp)
+            val pad = minOf((rest - rockerH).coerceAtLeast(96.dp), content * 0.62f)
             val wing = ((content - pad) / 2).coerceAtLeast(0.dp)
-            val viewport = maxHeight
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = side)
+                    .padding(top = 2.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = viewport)
-                        .padding(horizontal = side)
-                        .padding(top = 6.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Header(state, onSettings = { model.openSheet(Sheet.Connect) })
+                    Header(
+                        state,
+                        onSettings = { model.openSheet(Sheet.Connect) },
+                        modifier = Modifier.fillMaxWidth().height(headerH),
+                    )
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.fillMaxWidth().height(pillH),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ActionPill(
                             glyph = Glyph.Keyboard,
                             label = "Клавиатура",
                             onPress = { keyboard = true },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         KeyMenu(
                             glyph = Glyph.Grid,
@@ -169,36 +176,37 @@ fun RemoteScreen(model: RemoteViewModel) {
                                 "HDMI" to RemoteKey.HDMI,
                             ),
                             onKey = model::press,
-                            modifier = Modifier.weight(1.15f),
+                            modifier = Modifier.weight(1.15f).fillMaxHeight(),
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(end = wing),
+                        Modifier.fillMaxWidth().height(powerH).padding(end = wing),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PowerButton { model.press(RemoteKey.POWER) }
-                        ColorOrb(model::press)
+                        PowerButton(powerH) { model.press(RemoteKey.POWER) }
+                        ColorOrb(powerH, model::press)
                     }
                     Box(Modifier.fillMaxWidth().height(pad), contentAlignment = Alignment.Center) {
                         Joypad(model::press, pad)
                         RoundLabel(
                             "123",
-                            Modifier.align(Alignment.CenterStart).size(50.dp),
+                            Modifier.align(Alignment.CenterStart).size(minOf(42.dp, pad * 0.28f)),
                             onPress = { numbers = true },
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                        Modifier.fillMaxWidth().height(iconH),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundIcon(Glyph.Back, "Назад", RemoteKey.RETURN, model::press)
-                        RoundIcon(Glyph.Home, "Домой", RemoteKey.HOME, model::press)
-                        RoundIcon(Glyph.Play, "Плей", RemoteKey.PLAY, model::press)
+                        RoundIcon(Glyph.Back, "Назад", RemoteKey.RETURN, iconH, model::press)
+                        RoundIcon(Glyph.Home, "Домой", RemoteKey.HOME, iconH, model::press)
+                        RoundIcon(Glyph.Play, "Плей", RemoteKey.PLAY, iconH, model::press)
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                        Modifier.fillMaxWidth().height(rockerH),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Rocker(
@@ -208,6 +216,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                             down = RemoteKey.VOL_DOWN,
                             middleGlyph = Glyph.Speaker,
                             onKey = model::press,
+                            modifier = Modifier.fillMaxHeight(),
                         )
                         Rocker(
                             title = "Каналы",
@@ -216,27 +225,27 @@ fun RemoteScreen(model: RemoteViewModel) {
                             down = RemoteKey.CH_DOWN,
                             middleGlyph = null,
                             onKey = model::press,
+                            modifier = Modifier.fillMaxHeight(),
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().height(rowH),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ColorChip("Красн", PowerRed, RemoteKey.RED, model::press, Modifier.weight(1f))
-                        ColorChip("Зел", Live, RemoteKey.GREEN, model::press, Modifier.weight(1f))
-                        ColorChip("Жёлт", Amber, RemoteKey.YELLOW, model::press, Modifier.weight(1f))
-                        ColorChip("Син", BlueKey, RemoteKey.BLUE, model::press, Modifier.weight(1f))
+                        ColorChip("Красн", PowerRed, RemoteKey.RED, model::press, Modifier.weight(1f).fillMaxHeight())
+                        ColorChip("Зел", Live, RemoteKey.GREEN, model::press, Modifier.weight(1f).fillMaxHeight())
+                        ColorChip("Жёлт", Amber, RemoteKey.YELLOW, model::press, Modifier.weight(1f).fillMaxHeight())
+                        ColorChip("Син", BlueKey, RemoteKey.BLUE, model::press, Modifier.weight(1f).fillMaxHeight())
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().height(rowH),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        NavChip(Glyph.Back, "Назад", RemoteKey.RETURN, model::press, Modifier.weight(1f))
-                        NavChip(Glyph.Home, "Домой", RemoteKey.HOME, model::press, Modifier.weight(1f))
-                        NavChip(Glyph.Play, "Плей", RemoteKey.PLAY, model::press, Modifier.weight(1f))
+                        NavChip(Glyph.Back, "Назад", RemoteKey.RETURN, model::press, Modifier.weight(1f).fillMaxHeight())
+                        NavChip(Glyph.Home, "Домой", RemoteKey.HOME, model::press, Modifier.weight(1f).fillMaxHeight())
+                        NavChip(Glyph.Play, "Плей", RemoteKey.PLAY, model::press, Modifier.weight(1f).fillMaxHeight())
                     }
-                    Dock(model::press)
-                }
+                    Dock(model::press, dockH)
             }
         }
         if (state.sheet == Sheet.Connect) {
@@ -261,7 +270,7 @@ fun RemoteScreen(model: RemoteViewModel) {
 }
 
 @Composable
-private fun Header(state: RemoteUi, onSettings: () -> Unit) {
+private fun Header(state: RemoteUi, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val link = state.link
     val title = when (link) {
         is Link.Network -> link.info.title
@@ -292,18 +301,18 @@ private fun Header(state: RemoteUi, onSettings: () -> Unit) {
         else -> state.status
     }
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             Modifier
                 .weight(1f)
-                .heightIn(min = 56.dp)
+                .fillMaxHeight()
                 .clip(RoundedCornerShape(28.dp))
                 .background(FaceBrush)
                 .border(1.dp, Line, RoundedCornerShape(28.dp))
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -337,7 +346,7 @@ private fun Header(state: RemoteUi, onSettings: () -> Unit) {
         }
         Pressable(
             onPress = onSettings,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.fillMaxHeight().aspectRatio(1f),
             shape = CircleShape,
             description = "Настройки связи",
         ) {
@@ -353,14 +362,14 @@ private fun ActionPill(
     onPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Pressable(
-        onPress = onPress,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(24.dp),
-        description = label,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        Pressable(
+            onPress = onPress,
+            modifier = modifier.fillMaxHeight(),
+            shape = RoundedCornerShape(24.dp),
+            description = label,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -382,12 +391,12 @@ private fun KeyMenu(
     Box(modifier) {
         Pressable(
             onPress = { open = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            modifier = Modifier.fillMaxSize(),
             shape = RoundedCornerShape(24.dp),
             description = label,
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -422,11 +431,11 @@ private fun KeyMenu(
 }
 
 @Composable
-private fun Dock(onKey: (RemoteKey) -> Unit) {
+private fun Dock(onKey: (RemoteKey) -> Unit, height: Dp) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(height)
             .clip(RoundedCornerShape(26.dp))
             .background(FaceBrush)
             .border(1.dp, Line, RoundedCornerShape(26.dp)),
@@ -504,12 +513,12 @@ private fun DockSlot(
 }
 
 @Composable
-private fun PowerButton(onPress: () -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
-        Halo(Modifier.size(86.dp))
+private fun PowerButton(size: Dp, onPress: () -> Unit) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Halo(Modifier.size(size + 8.dp))
         Pressable(
             onPress = onPress,
-            modifier = Modifier.size(58.dp),
+            modifier = Modifier.size(size * 0.86f),
             shape = CircleShape,
             brush = Brush.radialGradient(listOf(Color(0xFF2A1A22), Color(0xFF161922))),
             border = Brush.linearGradient(listOf(PowerRed.copy(alpha = 0.25f), PowerRed.copy(alpha = 0.85f))),
@@ -521,7 +530,7 @@ private fun PowerButton(onPress: () -> Unit) {
 }
 
 @Composable
-private fun ColorOrb(onKey: (RemoteKey) -> Unit) {
+private fun ColorOrb(size: Dp, onKey: (RemoteKey) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = listOf(
         "Красный" to RemoteKey.RED,
@@ -529,11 +538,11 @@ private fun ColorOrb(onKey: (RemoteKey) -> Unit) {
         "Жёлтый" to RemoteKey.YELLOW,
         "Синий" to RemoteKey.BLUE,
     )
-    Box(contentAlignment = Alignment.Center) {
-        Halo(Modifier.size(86.dp))
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Halo(Modifier.size(size + 8.dp))
         Pressable(
             onPress = { open = true },
-            modifier = Modifier.size(58.dp),
+            modifier = Modifier.size(size * 0.86f),
             shape = CircleShape,
             description = "Цветные кнопки",
         ) {
@@ -578,11 +587,12 @@ private fun RoundIcon(
     glyph: Glyph,
     label: String,
     key: RemoteKey,
+    size: Dp,
     onKey: (RemoteKey) -> Unit,
 ) {
     Pressable(
         onPress = { onKey(key) },
-        modifier = Modifier.size(56.dp),
+        modifier = Modifier.size(size),
         shape = CircleShape,
         description = label,
     ) {
@@ -609,8 +619,8 @@ private fun Halo(modifier: Modifier) {
 @Composable
 private fun Joypad(onKey: (RemoteKey) -> Unit, pad: Dp) {
     Box(Modifier.size(pad), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.align(Alignment.Center).size(pad + 64.dp)) {
-            val disc = (size.minDimension - 64.dp.toPx()) / 2f
+        Canvas(Modifier.align(Alignment.Center).size(pad + 16.dp)) {
+            val disc = (size.minDimension - 16.dp.toPx()) / 2f
             val c = center
             for (i in 1..8) {
                 drawCircle(
@@ -657,7 +667,7 @@ private fun Joypad(onKey: (RemoteKey) -> Unit, pad: Dp) {
         PadZone(RemoteKey.RIGHT, "Вправо", Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onKey) {
             ChevronSide(left = false)
         }
-        val ok = (pad * 0.36f).coerceIn(64.dp, 108.dp)
+        val ok = (pad * 0.34f).coerceIn(40.dp, 96.dp)
         Pressable(
             onPress = { onKey(RemoteKey.ENTER) },
             modifier = Modifier.size(ok),
@@ -711,31 +721,33 @@ private fun Rocker(
     down: RemoteKey,
     middleGlyph: Glyph?,
     onKey: (RemoteKey) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier
-                .width(112.dp)
-                .clip(RoundedCornerShape(36.dp))
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
                 .background(FaceBrush)
-                .border(1.dp, Line, RoundedCornerShape(36.dp)),
+                .border(1.dp, Line, RoundedCornerShape(28.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            RockerKey(up, onKey, Modifier.fillMaxWidth().height(58.dp)) {
+            RockerKey(up, onKey, Modifier.fillMaxWidth().weight(1f)) {
                 GlyphIcon(
                     if (up == RemoteKey.CH_UP) Glyph.ChevronUp else Glyph.Plus,
                     Ink,
                     Modifier.size(20.dp),
                 )
             }
-            RockerKey(middle, onKey, Modifier.fillMaxWidth().height(52.dp)) {
+            RockerKey(middle, onKey, Modifier.fillMaxWidth().weight(0.85f)) {
                 if (middleGlyph != null) {
                     GlyphIcon(middleGlyph, Muted, Modifier.size(22.dp))
                 } else {
                     Text("P", color = Muted, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
             }
-            RockerKey(down, onKey, Modifier.fillMaxWidth().height(58.dp)) {
+            RockerKey(down, onKey, Modifier.fillMaxWidth().weight(1f)) {
                 if (down == RemoteKey.CH_DOWN) {
                     GlyphIcon(Glyph.ChevronDown, Ink, Modifier.size(20.dp))
                 } else {
@@ -743,8 +755,7 @@ private fun Rocker(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(title, color = Muted, fontSize = 13.sp)
+        Text(title, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -786,17 +797,17 @@ private fun ColorChip(
 ) {
     Pressable(
         onPress = { onKey(key) },
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(24.dp),
         description = label,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            Text(label, color = Ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -811,12 +822,12 @@ private fun NavChip(
 ) {
     Pressable(
         onPress = { onKey(key) },
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(22.dp),
         description = label,
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
