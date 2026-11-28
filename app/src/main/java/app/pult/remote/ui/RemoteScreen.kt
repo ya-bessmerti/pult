@@ -128,9 +128,10 @@ fun RemoteScreen(model: RemoteViewModel) {
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val side = 32.dp
+            val side = 20.dp
             val content = maxWidth - side * 2
-            val pad = (content - 64.dp).coerceIn(148.dp, 280.dp)
+            val pad = (content * 0.58f).coerceIn(188.dp, 272.dp)
+            val wing = ((content - pad) / 2).coerceAtLeast(0.dp)
             val viewport = maxHeight
             Column(
                 Modifier
@@ -142,8 +143,8 @@ fun RemoteScreen(model: RemoteViewModel) {
                         .fillMaxWidth()
                         .heightIn(min = viewport)
                         .padding(horizontal = side)
-                        .padding(top = 4.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = 6.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Header(state, onSettings = { model.openSheet(Sheet.Connect) })
                     Row(
@@ -172,25 +173,24 @@ fun RemoteScreen(model: RemoteViewModel) {
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().padding(end = wing),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PowerButton { model.press(RemoteKey.POWER) }
                         ColorOrb(model::press)
                     }
-                    Row(
-                        Modifier.fillMaxWidth().height(pad),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoundLabel("123", Modifier.size(52.dp), onPress = { numbers = true })
-                        Spacer(Modifier.width(10.dp))
+                    Box(Modifier.fillMaxWidth().height(pad), contentAlignment = Alignment.Center) {
                         Joypad(model::press, pad)
+                        RoundLabel(
+                            "123",
+                            Modifier.align(Alignment.CenterStart).size(50.dp),
+                            onPress = { numbers = true },
+                        )
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
                     ) {
                         RoundIcon(Glyph.Back, "Назад", RemoteKey.RETURN, model::press)
                         RoundIcon(Glyph.Home, "Домой", RemoteKey.HOME, model::press)
@@ -198,7 +198,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Rocker(
@@ -235,28 +235,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         NavChip(Glyph.Home, "Домой", RemoteKey.HOME, model::press, Modifier.weight(1f))
                         NavChip(Glyph.Play, "Плей", RemoteKey.PLAY, model::press, Modifier.weight(1f))
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        KeyMenu(
-                            glyph = Glyph.Bell,
-                            label = "Звук",
-                            items = listOf("Без звука" to RemoteKey.MUTE),
-                            onKey = model::press,
-                            modifier = Modifier.weight(1f),
-                        )
-                        KeyMenu(
-                            glyph = Glyph.Source,
-                            label = "Источник",
-                            items = listOf(
-                                "Источник сигнала" to RemoteKey.SOURCE,
-                                "HDMI" to RemoteKey.HDMI,
-                            ),
-                            onKey = model::press,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Dock(model::press)
                 }
             }
         }
@@ -315,42 +294,45 @@ private fun Header(state: RemoteUi, onSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        GlyphIcon(Glyph.Tv, Accent, Modifier.size(28.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = Ink,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .graphicsLayer { this.alpha = if (connecting) alpha else 1f }
-                        .clip(CircleShape)
-                        .background(dot),
-                )
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(FaceBrush)
+                .border(1.dp, Line, RoundedCornerShape(28.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlyphIcon(Glyph.Tv, Accent, Modifier.size(26.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    status,
-                    color = if (state.error != null && link !is Link.Network) PowerRed else Muted,
-                    fontSize = 13.sp,
+                    title,
+                    color = Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (state.error != null && (link is Link.Network || state.pendingAllow)) {
-                Text(
-                    state.error,
-                    color = PowerRed,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .graphicsLayer { this.alpha = if (connecting) alpha else 1f }
+                            .clip(CircleShape)
+                            .background(dot),
+                    )
+                    Text(
+                        status,
+                        color = if (state.error != null && link !is Link.Network) PowerRed else Muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Pressable(
@@ -440,16 +422,101 @@ private fun KeyMenu(
 }
 
 @Composable
-private fun PowerButton(onPress: () -> Unit) {
-    Pressable(
-        onPress = onPress,
-        modifier = Modifier.size(64.dp),
-        shape = CircleShape,
-        brush = Brush.radialGradient(listOf(Color(0xFF3A1C24), Color(0xFF1A1218))),
-        border = Brush.linearGradient(listOf(PowerRed.copy(alpha = 0.15f), PowerRed)),
-        description = "Питание",
+private fun Dock(onKey: (RemoteKey) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(FaceBrush)
+            .border(1.dp, Line, RoundedCornerShape(26.dp)),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlyphIcon(Glyph.Power, PowerRed, Modifier.size(26.dp))
+        DockSlot(
+            glyph = Glyph.Bell,
+            label = "Звук",
+            items = listOf("Без звука" to RemoteKey.MUTE),
+            onKey = onKey,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(22.dp)
+                .background(Line),
+        )
+        DockSlot(
+            glyph = Glyph.Source,
+            label = "Источник",
+            items = listOf(
+                "Источник сигнала" to RemoteKey.SOURCE,
+                "HDMI" to RemoteKey.HDMI,
+            ),
+            onKey = onKey,
+            modifier = Modifier.weight(1.15f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun DockSlot(
+    glyph: Glyph,
+    label: String,
+    items: List<Pair<String, RemoteKey>>,
+    onKey: (RemoteKey) -> Unit,
+    modifier: Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Pressable(
+            onPress = { open = true },
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(0.dp),
+            brush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
+            border = null,
+            description = label,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlyphIcon(glyph, Ink, Modifier.size(18.dp))
+                Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                GlyphIcon(Glyph.ChevronDown, Muted, Modifier.size(12.dp))
+            }
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = Color(0xFF252A38),
+        ) {
+            items.forEach { (name, key) ->
+                DropdownMenuItem(
+                    text = { Text(name, color = Ink, fontSize = 15.sp) },
+                    onClick = {
+                        open = false
+                        onKey(key)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PowerButton(onPress: () -> Unit) {
+    Box(contentAlignment = Alignment.Center) {
+        Halo(Modifier.size(86.dp))
+        Pressable(
+            onPress = onPress,
+            modifier = Modifier.size(58.dp),
+            shape = CircleShape,
+            brush = Brush.radialGradient(listOf(Color(0xFF2A1A22), Color(0xFF161922))),
+            border = Brush.linearGradient(listOf(PowerRed.copy(alpha = 0.25f), PowerRed.copy(alpha = 0.85f))),
+            description = "Питание",
+        ) {
+            GlyphIcon(Glyph.Power, PowerRed, Modifier.size(24.dp))
+        }
     }
 }
 
@@ -462,10 +529,11 @@ private fun ColorOrb(onKey: (RemoteKey) -> Unit) {
         "Жёлтый" to RemoteKey.YELLOW,
         "Синий" to RemoteKey.BLUE,
     )
-    Box {
+    Box(contentAlignment = Alignment.Center) {
+        Halo(Modifier.size(86.dp))
         Pressable(
             onPress = { open = true },
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(58.dp),
             shape = CircleShape,
             description = "Цветные кнопки",
         ) {
@@ -523,32 +591,60 @@ private fun RoundIcon(
 }
 
 @Composable
+private fun Halo(modifier: Modifier) {
+    Canvas(modifier) {
+        val disc = size.minDimension * 0.34f
+        val c = center
+        for (i in 1..7) {
+            drawCircle(
+                color = Accent.copy(alpha = 0.055f * (8 - i)),
+                radius = disc + i * 4.dp.toPx(),
+                center = c,
+                style = Stroke(width = (8 - i).coerceAtLeast(2).dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
 private fun Joypad(onKey: (RemoteKey) -> Unit, pad: Dp) {
     Box(Modifier.size(pad), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.align(Alignment.Center).size(pad + 64.dp)) {
+            val disc = (size.minDimension - 64.dp.toPx()) / 2f
+            val c = center
+            for (i in 1..8) {
+                drawCircle(
+                    color = Accent.copy(alpha = 0.05f * (9 - i)),
+                    radius = disc + i * 3.4.dp.toPx(),
+                    center = c,
+                    style = Stroke(width = (11 - i).coerceAtLeast(2).dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+            drawCircle(
+                color = Accent,
+                radius = disc - 1.dp.toPx(),
+                center = c,
+                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = Color.White.copy(alpha = 0.55f),
+                startAngle = 40f,
+                sweepAngle = 100f,
+                useCenter = false,
+                topLeft = Offset(c.x - disc + 1.dp.toPx(), c.y - disc + 1.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(disc * 2 - 2.dp.toPx(), disc * 2 - 2.dp.toPx()),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
-                .shadow(24.dp, CircleShape, ambientColor = Accent.copy(alpha = 0.18f), spotColor = Accent.copy(alpha = 0.28f))
+                .padding(7.dp)
+                .shadow(18.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black.copy(alpha = 0.45f))
                 .clip(CircleShape)
-                .background(FaceDeep)
-                .border(1.dp, Line, CircleShape),
+                .background(Brush.radialGradient(listOf(Color(0xFF232A3A), Color(0xFF121722))))
+                .border(1.dp, Color(0xFF2C3548), CircleShape),
         )
-        Canvas(Modifier.fillMaxSize().padding(3.dp)) {
-            drawArc(
-                color = Accent.copy(alpha = 0.35f),
-                startAngle = 25f,
-                sweepAngle = 130f,
-                useCenter = false,
-                style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = Accent,
-                startAngle = 35f,
-                sweepAngle = 110f,
-                useCenter = false,
-                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
-            )
-        }
         PadZone(RemoteKey.UP, "Вверх", Modifier.align(Alignment.TopCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onKey) {
             GlyphIcon(Glyph.ChevronUp, Ink, Modifier.size(22.dp))
         }
