@@ -318,13 +318,18 @@ private fun Header(
         link is Link.Network -> link.info.title
         else -> state.saved?.title ?: "Samsung"
     }
-    val connecting = state.busy || state.searching || state.pendingAllow || state.awaitingCode
-    val live = state.atvReady || link is Link.Network
-    val screenOff = live && state.brand == TvBrand.HYUNDAI && !state.atvOn
+    val hyundai = state.brand == TvBrand.HYUNDAI
+    val connecting = if (hyundai) {
+        state.busy || state.searching || state.awaitingCode
+    } else {
+        state.busy || state.searching || state.pendingAllow
+    }
+    val live = if (hyundai) state.atvReady else link is Link.Network
+    val screenOff = hyundai && state.atvReady && !state.atvOn
     val dotTarget = when {
         screenOff && !connecting -> Amber
         live && !connecting -> Live
-        link is Link.Infrared -> Accent
+        !hyundai && link is Link.Infrared -> Accent
         connecting -> Amber
         state.error != null -> PowerRed
         else -> Muted
@@ -338,14 +343,14 @@ private fun Header(
         label = "alpha",
     )
     val status = when {
-        state.pendingAllow -> "Ждём разрешение"
-        state.awaitingCode && !state.error.isNullOrBlank() -> state.error
-        state.awaitingCode -> "Код на экране"
+        !hyundai && state.pendingAllow -> "Ждём разрешение"
+        hyundai && state.awaitingCode && !state.error.isNullOrBlank() -> state.error
+        hyundai && state.awaitingCode -> "Код на экране"
         connecting -> state.status
         state.error != null && !live -> state.error
         screenOff -> "Выключен"
         live -> "Подключено"
-        link is Link.Infrared -> "ИК-порт"
+        !hyundai && link is Link.Infrared -> "ИК-порт"
         else -> state.status
     }
     Row(

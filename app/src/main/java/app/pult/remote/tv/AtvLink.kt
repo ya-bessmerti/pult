@@ -42,16 +42,22 @@ class AtvLink(context: android.content.Context) {
     var onScreen: ((Boolean) -> Unit)? = null
 
     private val writeLock = Any()
+    private val life = Any()
     private var command: SSLSocket? = null
     private var pairing: SSLSocket? = null
     private var reader: Thread? = null
+    @Volatile
+    private var epoch = 0
 
     @Volatile
     private var closing = false
 
     fun connect(host: String): AtvConnect {
-        close()
-        closing = false
+        val ticket = synchronized(life) {
+            epoch += 1
+            dropSockets()
+            epoch
+        }
         val socket = try {
             handshake(host, COMMAND_PORT)
         } catch (_: SSLException) {
@@ -62,26 +68,47 @@ class AtvLink(context: android.content.Context) {
         val opened = CountDownLatch(1)
         val sawConfigure = AtomicBoolean(false)
         var accepted = false
-        command = socket
-        reader = thread(name = "atv", isDaemon = true) {
-            commandLoop(socket, opened, sawConfigure) { accepted = true }
+        synchronized(life) {
+            if (ticket != epoch) {
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                }
+                return AtvConnect.Offline
+            }
+            command = socket
+            reader = thread(name = "atv", isDaemon = true) {
+                commandLoop(socket, ticket, opened, sawConfigure) { accepted = true }
+            }
         }
-        val finished = opened.await(6, TimeUnit.SECONDS)
-        if (accepted && finished) return AtvConnect.Ready
+        val finished = opened.await(8, TimeUnit.SECONDS)
+        if (accepted && finished && ticket == epoch) return AtvConnect.Ready
         val needsPair = sawConfigure.get()
-        close()
+        if (ticket == epoch) close()
         return if (needsPair) AtvConnect.NeedPair else AtvConnect.Offline
     }
 
     fun beginPair(host: String): Boolean {
-        close()
-        closing = false
+        val ticket = synchronized(life) {
+            epoch += 1
+            dropSockets()
+            epoch
+        }
         val socket = try {
             handshake(host, PAIR_PORT)
         } catch (_: Exception) {
             return false
         }
-        pairing = socket
+        synchronized(life) {
+            if (ticket != epoch) {
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                }
+                return false
+            }
+            pairing = socket
+        }
         val readyForCode = try {
             write(socket, AtvMessages.pairingRequest("Pult"))
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
@@ -146,7 +173,15 @@ class AtvLink(context: android.content.Context) {
     }
 
     fun close() {
-        closing = true
+        synchronized(life) {
+            epoch += 1
+            closing = true
+            dropSockets()
+            closing = false
+        }
+    }
+
+    private fun dropSockets() {
         ready = false
         val current = reader
         reader = null
@@ -161,12 +196,11 @@ class AtvLink(context: android.content.Context) {
         command = null
         pairing = null
         current?.interrupt()
-        current?.join(300)
-        closing = false
     }
 
     private fun commandLoop(
         socket: SSLSocket,
+        ticket: Int,
         opened: CountDownLatch,
         sawConfigure: AtomicBoolean,
         onReady: () -> Unit,
@@ -174,7 +208,7 @@ class AtvLink(context: android.content.Context) {
         var becameReady = false
         var features = AtvMessages.WANTED
         try {
-            while (!socket.isClosed && !Thread.currentThread().isInterrupted) {
+            while (!socket.isClosed && !Thread.currentThread().isInterrupted && ticket == epoch) {
                 val message = try {
                     readFrame(socket, 20_000)
                 } catch (_: java.net.SocketTimeoutException) {
@@ -188,12 +222,20 @@ class AtvLink(context: android.content.Context) {
                         features = AtvMessages.featuresToRequest(offered)
                         write(socket, AtvMessages.configure(features))
                     }
-                    2 -> write(socket, AtvMessages.setActive(features))
+                    2 -> {
+                        write(socket, AtvMessages.setActive(features))
+                        if (ticket == epoch && !becameReady) {
+                            ready = true
+                            becameReady = true
+                            onReady()
+                            opened.countDown()
+                        }
+                    }
                     40 -> {
                         val started = Proto.parse(fields.first().bytes).firstOrNull { it.number == 1 }?.varint == 1L
                         screenOn = started
                         onScreen?.invoke(started)
-                        if (!becameReady) {
+                        if (ticket == epoch && !becameReady) {
                             ready = true
                             becameReady = true
                             onReady()
@@ -210,9 +252,9 @@ class AtvLink(context: android.content.Context) {
             }
         } catch (_: Exception) {
         } finally {
-            ready = false
+            if (ticket == epoch) ready = false
             opened.countDown()
-            if (becameReady && !closing) onDropped?.invoke()
+            if (becameReady && ticket == epoch) onDropped?.invoke()
         }
     }
 

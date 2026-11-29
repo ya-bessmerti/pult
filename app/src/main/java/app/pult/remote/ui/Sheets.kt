@@ -236,11 +236,11 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
                     Text("Найти телевизор", fontSize = 15.sp)
                 }
             }
-            state.found.forEach { tv ->
+            state.atvFound.forEach { tv ->
                 Spacer(Modifier.height(8.dp))
                 TvRow(tv) { model.connectHyundai(tv.host) }
             }
-            state.atvHost?.takeIf { saved -> state.found.none { it.host == saved } }?.let { saved ->
+            state.atvHost?.takeIf { saved -> state.atvFound.none { it.host == saved } }?.let { saved ->
                 Spacer(Modifier.height(8.dp))
                 TvRow(TvInfo(saved, "Hyundai", "", "", false)) { model.connectHyundai(saved) }
             }

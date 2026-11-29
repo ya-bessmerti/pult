@@ -47,7 +47,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     private val sendMutex = Mutex()
     private var searchJob: Job? = null
+    private var hyundaiJob: Job? = null
     private var connectGen = 0
+    private var hyundaiGen = 0
     private var longConnect = false
     private var connectingHost: String? = null
 
@@ -114,18 +116,19 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun selectBrand(brand: TvBrand) {
         if (_state.value.brand == brand) return
         store.saveBrand(brand)
-        searchJob?.cancel()
-        longConnect = false
-        connectGen += 1
         if (brand == TvBrand.HYUNDAI) {
+            searchJob?.cancel()
+            longConnect = false
+            connectGen += 1
+            session.stop()
             _state.update {
                 hyundaiUi(it.copy(brand = brand, sheet = null)).copy(atvHost = store.atvHost())
             }
-            session.stop()
             startHyundai()
         } else {
+            hyundaiJob?.cancel()
+            hyundaiGen += 1
             atv.close()
-            session.stop()
             val saved = _state.value.saved
             _state.update {
                 it.copy(
@@ -186,25 +189,23 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun searchHyundai() {
         if (_state.value.brand != TvBrand.HYUNDAI) return
-        searchJob?.cancel()
+        hyundaiJob?.cancel()
         atv.close()
-        val generation = ++connectGen
-        _state.update {
-            it.copy(
-                searching = true,
-                busy = false,
-                atvReady = false,
-                error = null,
-                awaitingCode = false,
-                status = "Ищу Hyundai…",
-            )
-        }
-        searchJob = viewModelScope.launch {
+        val generation = ++hyundaiGen
+        _state.update { if (it.brand != TvBrand.HYUNDAI) it else it.copy(
+            searching = true,
+            busy = false,
+            atvReady = false,
+            error = null,
+            awaitingCode = false,
+            status = "Ищу Hyundai…",
+        ) }
+        hyundaiJob = viewModelScope.launch {
             val result = finder.androidTvs()
-            if (generation != connectGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
+            if (generation != hyundaiGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
             when (result) {
                 SearchResult.NoWifi -> _state.update {
-                    it.copy(
+                    if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
                         searching = false,
                         error = "Телефон не в Wi-Fi",
                         status = if (it.irAvailable) "ИК-порт" else "Нет сети",
@@ -213,11 +214,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 is SearchResult.Found -> {
-                    _state.update { it.copy(searching = false, found = result.tvs) }
+                    _state.update {
+                        if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it
+                        else it.copy(searching = false, atvFound = result.tvs)
+                    }
+                    if (generation != hyundaiGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
                     when {
                         result.tvs.size == 1 -> connectHyundai(result.tvs.first().host)
                         result.tvs.isEmpty() -> _state.update {
-                            it.copy(
+                            if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
                                 status = if (it.irAvailable) "ИК-порт" else "Hyundai не найден",
                                 hint = if (it.irAvailable) {
                                     "В сети не нашёлся. Кнопки идут через ИК-порт"
@@ -229,7 +234,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                         else -> _state.update {
-                            it.copy(
+                            if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
                                 sheet = Sheet.Connect,
                                 status = "Выберите телевизор",
                                 hint = "Найден в вашей Wi-Fi сети",
@@ -248,11 +253,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun submitHyundaiCode(code: String) {
         val host = pairingHost ?: _state.value.atvHost ?: return
-        val generation = connectGen
+        val generation = hyundaiGen
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, error = null) }
+            _state.update { if (it.brand != TvBrand.HYUNDAI) it else it.copy(busy = true, error = null) }
             val ok = withContext(Dispatchers.IO) { atv.finishPair(code) }
-            if (generation != connectGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
+            if (generation != hyundaiGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
             if (!ok) {
                 _state.update {
                     it.copy(
@@ -267,7 +272,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectHyundai() {
-        connectGen += 1
+        hyundaiGen += 1
+        hyundaiJob?.cancel()
         atv.close()
         _state.update {
             it.copy(
@@ -292,11 +298,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(error = "Нужен адрес вида 192.168.0.20", busy = false, searching = false) }
             return
         }
-        searchJob?.cancel()
-        val generation = ++connectGen
+        hyundaiJob?.cancel()
+        val generation = ++hyundaiGen
         pairingHost = host
         _state.update {
-            it.copy(
+            if (it.brand != TvBrand.HYUNDAI) it else it.copy(
                 busy = true,
                 searching = false,
                 awaitingCode = false,
@@ -307,12 +313,12 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { atv.connect(host) }
-            if (generation != connectGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
+            if (generation != hyundaiGen || _state.value.brand != TvBrand.HYUNDAI) return@launch
             when (result) {
                 AtvConnect.Ready -> {
                     store.saveAtvHost(host)
                     _state.update {
-                        it.copy(
+                        if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
                             busy = false,
                             atvReady = true,
                             atvOn = atv.screenOn,
@@ -328,11 +334,13 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 AtvConnect.NeedPair -> beginHyundaiPair(host, generation)
                 AtvConnect.Offline -> {
                     if (scanIfMissing) {
-                        _state.update { it.copy(busy = false) }
+                        _state.update {
+                            if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(busy = false)
+                        }
                         searchHyundai()
                     } else {
                         _state.update {
-                            it.copy(
+                            if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
                                 busy = false,
                                 atvReady = false,
                                 status = if (it.irAvailable) "ИК-порт" else "Нет связи",
@@ -354,7 +362,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun beginHyundaiPair(host: String, generation: Int) {
         _state.update { it.copy(busy = true, status = "Запрос кода…", sheet = Sheet.Connect, hint = host) }
         val started = withContext(Dispatchers.IO) { atv.beginPair(host) }
-        if (generation != connectGen || _state.value.brand != TvBrand.HYUNDAI) return
+        if (generation != hyundaiGen || _state.value.brand != TvBrand.HYUNDAI) return
         if (!started) {
             _state.update {
                 it.copy(
@@ -390,7 +398,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             atvReady = false,
             atvOn = true,
             awaitingCode = false,
-            found = emptyList(),
+            atvFound = emptyList(),
             error = null,
             status = "Ищу телевизор…",
             hint = "Телефон и Hyundai в одной Wi-Fi сети",
@@ -437,10 +445,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun search(autoConnect: Boolean = false) {
-        if (_state.value.brand == TvBrand.HYUNDAI) {
-            searchHyundai()
-            return
-        }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _state.update {
@@ -454,9 +458,10 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             val ip = withContext(Dispatchers.IO) { finder.localIp() }
+            if (_state.value.brand != TvBrand.SAMSUNG) return@launch
             when (val result = finder.search()) {
                 SearchResult.NoWifi -> _state.update {
-                    it.copy(
+                    if (it.brand != TvBrand.SAMSUNG) it else it.copy(
                         searching = false,
                         phoneIp = null,
                         sheet = Sheet.Connect,
@@ -466,11 +471,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 is SearchResult.Found -> {
-                    _state.update { it.copy(searching = false, phoneIp = ip, found = result.tvs) }
+                    if (_state.value.brand != TvBrand.SAMSUNG) return@launch
+                    _state.update {
+                        if (it.brand != TvBrand.SAMSUNG) it else it.copy(searching = false, phoneIp = ip, found = result.tvs)
+                    }
+                    if (_state.value.brand != TvBrand.SAMSUNG) return@launch
                     when {
                         autoConnect && result.tvs.size == 1 -> connect(result.tvs.first().host)
                         result.tvs.isEmpty() -> _state.update {
-                            it.copy(
+                            if (it.brand != TvBrand.SAMSUNG) it else it.copy(
                                 sheet = Sheet.Connect,
                                 status = if (it.link is Link.Network) it.status else "Телевизор не найден",
                                 hint = "Введите IP из меню телевизора",
@@ -478,7 +487,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                         else -> _state.update {
-                            it.copy(
+                            if (it.brand != TvBrand.SAMSUNG) it else it.copy(
                                 sheet = Sheet.Connect,
                                 status = if (it.link is Link.Network) it.status else "Выберите телевизор",
                                 hint = "Найден в вашей Wi-Fi сети",
@@ -492,10 +501,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun connect(host: String) {
-        if (_state.value.brand == TvBrand.HYUNDAI) {
-            connectHyundai(host)
-            return
-        }
+        if (_state.value.brand != TvBrand.SAMSUNG) return
         val clean = host.trim()
         if (!Ipv4.isValid(clean)) {
             _state.update { it.copy(error = "Нужен адрес вида 192.168.0.10") }
@@ -505,7 +511,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         longConnect = true
         connectingHost = clean
         _state.update {
-            it.copy(
+            if (it.brand != TvBrand.SAMSUNG) it else it.copy(
                 busy = true,
                 pendingAllow = false,
                 error = null,
@@ -625,7 +631,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onSession(event: SessionState) {
-        if (_state.value.brand == TvBrand.HYUNDAI) return
+        if (_state.value.brand != TvBrand.SAMSUNG) return
         when (event) {
             SessionState.Connecting -> {
                 if (!longConnect) return

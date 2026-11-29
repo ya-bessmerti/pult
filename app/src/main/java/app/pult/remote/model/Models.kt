@@ -39,6 +39,7 @@ data class RemoteUi(
     val phoneIp: String? = null,
     val brand: TvBrand = TvBrand.SAMSUNG,
     val atvHost: String? = null,
+    val atvFound: List<TvInfo> = emptyList(),
     val atvReady: Boolean = false,
     val atvOn: Boolean = true,
     val awaitingCode: Boolean = false,
