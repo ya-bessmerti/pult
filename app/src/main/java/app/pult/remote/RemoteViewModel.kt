@@ -339,20 +339,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         searchHyundai()
                     } else {
-                        _state.update {
-                            if (it.brand != TvBrand.HYUNDAI || generation != hyundaiGen) it else it.copy(
-                                busy = false,
-                                atvReady = false,
-                                status = if (it.irAvailable) "ИК-порт" else "Нет связи",
-                                error = "Телевизор не отвечает по адресу $host",
-                                hint = if (it.irAvailable) {
-                                    "Кнопки идут через ИК, пока нет Wi-Fi"
-                                } else {
-                                    "Проверьте, что он включён и в той же сети"
-                                },
-                                sheet = Sheet.Connect,
-                            )
-                        }
+                        beginHyundaiPair(host, generation)
                     }
                 }
             }
@@ -368,8 +355,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     busy = false,
                     awaitingCode = false,
-                    error = "Телевизор не показал код. Проверьте, что он включён.",
-                    status = if (it.irAvailable) "ИК-порт" else "Нет связи",
+                    error = "Нет кода на $host. Выключите VPN и нажмите «Подключить».",
+                    status = "Нет кода",
                 )
             }
             return
