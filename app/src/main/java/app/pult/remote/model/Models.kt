@@ -38,6 +38,7 @@ data class RemoteUi(
     val sheet: Sheet? = null,
     val phoneIp: String? = null,
     val brand: TvBrand = TvBrand.SAMSUNG,
+    val asleep: Boolean = false,
     val atvHost: String? = null,
     val atvFound: List<TvInfo> = emptyList(),
     val atvReady: Boolean = false,

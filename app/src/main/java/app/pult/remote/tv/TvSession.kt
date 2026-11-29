@@ -74,7 +74,7 @@ class TvSession(
                             is Run.Failed -> lastError = result.message
                         }
                     }
-                    if (!allowWait) break
+                    if (!reachedTv || !allowWait) break
                     if (reachedTv && !tokenNow.isNullOrBlank() && !stripped) {
                         tokenNow = null
                         stripped = true
@@ -124,7 +124,12 @@ class TvSession(
             val deadline = started + holdMs
             var established = false
             var sawTv = false
+            var prompted = false
             while (coroutineContext.isActive) {
+                val waited = System.currentTimeMillis() - started
+                if (!established && !prompted && waited > 8_000) {
+                    return Run.Failed("нет ответа")
+                }
                 if (!established && System.currentTimeMillis() > deadline) {
                     return if (sawTv) Run.Denied else Run.Failed("нет ответа")
                 }
@@ -132,7 +137,7 @@ class TvSession(
                     sock.events.receiveCatching()
                 }
                 if (received == null) {
-                    if (!established && !sawTv && System.currentTimeMillis() - started > 6_000) {
+                    if (!established && !prompted && System.currentTimeMillis() - started > 8_000) {
                         return Run.Failed("нет ответа")
                     }
                     continue
@@ -158,6 +163,7 @@ class TvSession(
                         }
                         "ms.channel.unauthorized", "ms.channel.timeout" -> {
                             sawTv = true
+                            prompted = true
                             if (!established) onState(SessionState.NeedAllow)
                             if (holdMs <= 8_000) return Run.Denied
                         }

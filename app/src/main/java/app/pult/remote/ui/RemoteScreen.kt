@@ -326,8 +326,10 @@ private fun Header(
     }
     val live = if (hyundai) state.atvReady else link is Link.Network
     val screenOff = hyundai && state.atvReady && !state.atvOn
+    val samsungOff = !hyundai && state.asleep
     val dotTarget = when {
         screenOff && !connecting -> Amber
+        samsungOff && !connecting -> Amber
         live && !connecting -> Live
         !hyundai && link is Link.Infrared -> Accent
         connecting -> Amber
@@ -347,6 +349,7 @@ private fun Header(
         hyundai && state.awaitingCode && !state.error.isNullOrBlank() -> state.error
         hyundai && state.awaitingCode -> "Код на экране"
         connecting -> state.status
+        samsungOff && !connecting && !live -> "Выключен"
         state.error != null && !live -> state.error
         screenOff -> "Выключен"
         live -> "Подключено"

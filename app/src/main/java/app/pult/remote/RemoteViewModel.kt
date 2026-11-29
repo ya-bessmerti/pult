@@ -20,12 +20,14 @@ import app.pult.remote.tv.AtvConnect
 import app.pult.remote.tv.AtvLink
 import app.pult.remote.tv.SearchResult
 import app.pult.remote.tv.SessionState
+import app.pult.remote.tv.TvClients
 import app.pult.remote.tv.TvFinder
 import app.pult.remote.tv.TvProbe
 import app.pult.remote.tv.TvSession
 import app.pult.remote.tv.WakeOnLan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +56,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private var connectingHost: String? = null
 
     init {
+        TvClients.wifiContext = app
         atv.onScreen = { on ->
             _state.update { current ->
                 if (current.brand != TvBrand.HYUNDAI || !current.atvReady) {
@@ -141,6 +144,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     sheet = null,
                     atvReady = false,
                     awaitingCode = false,
+                    asleep = false,
                     status = if (saved != null) "Подключаюсь…" else "Ищу телевизор…",
                     hint = "Телефон и телевизор в одной Wi-Fi сети",
                 )
@@ -401,8 +405,13 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     Link.Infrared -> emitIr(key)
                     is Link.Network -> deliver(link.info, key)
                     Link.None -> {
-                        if (!_state.value.busy && !_state.value.searching) search(autoConnect = true)
-                        _state.update { it.copy(sheet = Sheet.Connect) }
+                        val saved = _state.value.saved
+                        if (key == RemoteKey.POWER && saved != null && _state.value.asleep) {
+                            turnOn(saved)
+                        } else {
+                            if (!_state.value.busy && !_state.value.searching) search(autoConnect = true)
+                            _state.update { it.copy(sheet = Sheet.Connect) }
+                        }
                     }
                 }
             } finally {
@@ -508,11 +517,112 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val probed = withContext(Dispatchers.IO) { TvProbe.fetch(clean) }
-            if (generation != connectGen) return@launch
-            val known = _state.value.found.firstOrNull { it.host == clean }
-                ?: _state.value.saved?.takeIf { it.host == clean }
-            val info = probed ?: known ?: TvInfo(clean, "Samsung", "", "", tokenAuth = true)
+            if (generation != connectGen || _state.value.brand != TvBrand.SAMSUNG) return@launch
+            if (probed == null) {
+                showAsleep(knownTv(clean))
+                return@launch
+            }
+            val info = knownTv(clean, probed)
+            if (info.mac.isNotBlank()) store.save(info)
+            _state.update {
+                if (it.brand != TvBrand.SAMSUNG) it else it.copy(asleep = false, saved = info)
+            }
             session.start(info, store.token(clean), allowWait = true)
+        }
+    }
+
+    private fun turnOn(info: TvInfo) {
+        val full = knownTv(info.host, info)
+        if (_state.value.irAvailable) {
+            viewModelScope.launch { emitIr(RemoteKey.POWER) }
+        }
+        wake(full, announce = false)
+        val generation = ++connectGen
+        longConnect = false
+        session.stop()
+        _state.update {
+            if (it.brand != TvBrand.SAMSUNG) it else it.copy(
+                busy = true,
+                asleep = true,
+                error = null,
+                sheet = null,
+                saved = full,
+                status = "Включаю…",
+                hint = if (full.mac.isNotBlank()) "Отправил включение по сети" else "Наведите верх телефона на телевизор",
+            )
+        }
+        viewModelScope.launch {
+            delay(2_000)
+            var woke: TvInfo? = null
+            for (attempt in 0 until 5) {
+                if (generation != connectGen || _state.value.brand != TvBrand.SAMSUNG) return@launch
+                val probed = withContext(Dispatchers.IO) { TvProbe.fetch(full.host) }
+                if (probed != null) {
+                    woke = probed
+                    break
+                }
+                if (attempt < 4) delay(2_000)
+            }
+            if (generation != connectGen || _state.value.brand != TvBrand.SAMSUNG) return@launch
+            val found = woke
+            if (found == null) {
+                showAsleep(full)
+                return@launch
+            }
+            val ready = knownTv(found.host, found)
+            if (ready.mac.isNotBlank()) store.save(ready)
+            longConnect = true
+            _state.update {
+                if (it.brand != TvBrand.SAMSUNG) it else it.copy(
+                    busy = true,
+                    asleep = false,
+                    error = null,
+                    saved = ready,
+                    status = "Подключаюсь…",
+                    hint = ready.host,
+                )
+            }
+            session.start(ready, store.token(ready.host), allowWait = true)
+        }
+    }
+
+    private fun knownTv(host: String, extra: TvInfo? = null): TvInfo {
+        val state = _state.value
+        val found = state.found.firstOrNull { it.host == host }
+        val saved = listOfNotNull(state.saved, store.load()).firstOrNull { it.host == host }
+        val base = extra ?: found ?: saved ?: TvInfo(host, "Samsung", "", "", tokenAuth = true)
+        fun pick(primary: String, vararg rest: String?): String =
+            primary.ifBlank { rest.firstOrNull { !it.isNullOrBlank() }.orEmpty() }
+        return base.copy(
+            name = pick(base.name, saved?.name, found?.name).ifBlank { "Samsung" },
+            model = pick(base.model, saved?.model, found?.model),
+            mac = pick(base.mac, saved?.mac, found?.mac),
+        )
+    }
+
+    private fun showAsleep(info: TvInfo) {
+        val full = knownTv(info.host, info)
+        if (full.mac.isNotBlank()) store.save(full)
+        longConnect = false
+        connectGen += 1
+        session.stop()
+        _state.update {
+            if (it.brand != TvBrand.SAMSUNG) it else it.copy(
+                busy = false,
+                pendingAllow = false,
+                searching = false,
+                asleep = true,
+                link = Link.None,
+                error = null,
+                saved = full,
+                status = "Выключен",
+                hint = if (full.mac.isNotBlank()) {
+                    "Нажмите питание — включу по сети"
+                } else {
+                    "Нажмите питание. Для включения по сети на телевизоре нужна «Сеть в режиме ожидания»."
+                },
+                sheet = null,
+            )
         }
     }
 
@@ -529,6 +639,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 link = Link.Infrared,
                 busy = false,
                 pendingAllow = false,
+                asleep = false,
                 error = null,
                 status = "ИК-порт",
                 hint = "Наведите верх телефона на телевизор",
@@ -546,6 +657,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 link = Link.None,
                 busy = false,
                 pendingAllow = false,
+                asleep = false,
                 error = null,
                 status = "Нет связи",
                 hint = "Телефон и телевизор в одной Wi-Fi сети",
@@ -571,8 +683,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             session.send(Commands.click(key.ws))
             return
         }
-        if (key == RemoteKey.POWER && _state.value.irAvailable) {
-            emitIr(key)
+        if (key == RemoteKey.POWER && !session.ready) {
+            wake(info, announce = false)
+            if (_state.value.irAvailable) emitIr(key)
+            if (!session.running) {
+                longConnect = false
+                connectGen += 1
+                session.start(info, store.token(info.host), allowWait = false)
+                session.awaitReady(6_000)
+            }
+            if (!session.ready) showAsleep(info)
             return
         }
         if (session.running) return
@@ -604,17 +724,17 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun wake(info: TvInfo) {
+    private fun wake(info: TvInfo, announce: Boolean = true) {
         if (info.mac.isBlank()) {
-            _state.update {
-                it.copy(hint = "Включите телевизор кнопкой на корпусе")
+            if (announce) {
+                _state.update { it.copy(hint = "Включите телевизор кнопкой на корпусе") }
             }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { WakeOnLan.send(info.mac, info.host) }
         }
-        _state.update { it.copy(hint = "Отправил включение по сети") }
+        if (announce) _state.update { it.copy(hint = "Отправил включение по сети") }
     }
 
     private fun onSession(event: SessionState) {
@@ -649,6 +769,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                         error = null,
                         link = Link.Network(event.info),
                         saved = event.info,
+                        asleep = false,
                         status = event.info.title,
                         hint = listOf(event.info.model, event.info.host)
                             .filter { part -> part.isNotBlank() }
@@ -659,6 +780,13 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             }
             SessionState.ForgetToken -> connectingHost?.let(store::clearToken)
             is SessionState.Failed -> {
+                val host = _state.value.saved?.host ?: _state.value.found.firstOrNull()?.host
+                val refused = event.message.contains("отклонил")
+                val cancelled = event.message.contains("отменено")
+                if (host != null && !refused && !cancelled) {
+                    showAsleep(knownTv(host))
+                    return
+                }
                 if (longConnect) {
                     longConnect = false
                     val irOn = _state.value.irAvailable
