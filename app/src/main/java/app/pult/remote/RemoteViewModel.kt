@@ -832,6 +832,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateApp() {
+        if (_state.value.updateBusy) return
         val ready = pendingRelease
         val installed = installedVersionCode()
         if (ready != null && ready.versionCode > installed) {

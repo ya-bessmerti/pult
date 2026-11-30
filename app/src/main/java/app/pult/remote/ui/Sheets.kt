@@ -66,6 +66,8 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
                 .padding(bottom = 28.dp),
         ) {
             Text("Связь", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            UpdateButton(state, model)
             Spacer(Modifier.height(8.dp))
             Text(
                 "Кнопки управляют телевизором по Wi-Fi, когда телефон и телевизор в одной сети. На экране телевизора нажмите «Разрешить».",
@@ -157,8 +159,6 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
             )
             Spacer(Modifier.height(18.dp))
             InfraredCard(state, model)
-            Spacer(Modifier.height(18.dp))
-            UpdateButton(state, model)
         }
     }
 }
@@ -182,6 +182,8 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
                 .padding(bottom = 28.dp),
         ) {
             Text("Hyundai по Wi-Fi", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            UpdateButton(state, model)
             Spacer(Modifier.height(8.dp))
             Text(
                 "Телефон и телевизор в одной сети. В первый раз на экране появится код из шести символов — введите его здесь.",
@@ -284,8 +286,6 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
                     fontSize = 13.sp,
                 )
             }
-            Spacer(Modifier.height(18.dp))
-            UpdateButton(state, model)
         }
     }
 }

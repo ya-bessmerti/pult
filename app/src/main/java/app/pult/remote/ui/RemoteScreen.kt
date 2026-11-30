@@ -173,6 +173,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     Header(
                         state,
                         onSettings = { model.openSheet(Sheet.Connect) },
+                        onUpdate = model::updateApp,
                         modifier = Modifier.fillMaxWidth().height(headerH),
                     )
                     Row(
@@ -306,6 +307,7 @@ fun RemoteScreen(model: RemoteViewModel) {
 private fun Header(
     state: RemoteUi,
     onSettings: () -> Unit,
+    onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     showSettings: Boolean = true,
 ) {
@@ -346,6 +348,7 @@ private fun Header(
         hyundai && state.awaitingCode && !state.error.isNullOrBlank() -> state.error
         hyundai && state.awaitingCode -> "Код на экране"
         connecting -> state.status
+        !state.updateMessage.isNullOrBlank() -> state.updateMessage
         samsungOff && !connecting && !live -> "Выключен"
         state.error != null && !live -> state.error
         screenOff -> "Выключен"
@@ -396,6 +399,25 @@ private fun Header(
                     )
                 }
             }
+        }
+        Pressable(
+            onPress = onUpdate,
+            modifier = Modifier.fillMaxHeight(),
+            shape = RoundedCornerShape(18.dp),
+            description = "Обновить приложение",
+        ) {
+            Text(
+                when {
+                    state.updateBusy -> "Жду"
+                    state.updateReady -> "Поставить"
+                    else -> "Обновить"
+                },
+                color = Ink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
         }
         if (showSettings) {
             Pressable(
@@ -459,6 +481,7 @@ private fun HyundaiBody(
     Header(
         state,
         onSettings = { model.openSheet(Sheet.Connect) },
+        onUpdate = model::updateApp,
         modifier = Modifier.fillMaxWidth().height(headerH),
     )
     Row(
