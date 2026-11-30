@@ -15,7 +15,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -1218,30 +1220,33 @@ private fun Pressable(
                 if (border != null) Modifier.border(1.dp, border, shape) else Modifier,
             )
             .pointerInput(repeat) {
-                detectTapGestures(
-                    onPress = {
-                        down = true
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        current.value()
-                        val job = if (repeat) {
-                            scope.launch {
-                                delay(420)
-                                while (isActive) {
-                                    current.value()
-                                    delay(140)
-                                }
+                // A tap detector treats a long press as finished after about half a second,
+                // while the finger is still down. Volume, channels and arrows must keep
+                // firing until the finger actually lifts.
+                awaitEachGesture {
+                    val first = awaitFirstDown(requireUnconsumed = false)
+                    first.consume()
+                    down = true
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    current.value()
+                    val job = if (repeat) {
+                        scope.launch {
+                            delay(280)
+                            while (isActive) {
+                                current.value()
+                                delay(150)
                             }
-                        } else {
-                            null
                         }
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            job?.cancel()
-                            down = false
-                        }
-                    },
-                )
+                    } else {
+                        null
+                    }
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        job?.cancel()
+                        down = false
+                    }
+                }
             }
             .semantics { role = Role.Button; contentDescription = description },
         contentAlignment = Alignment.Center,

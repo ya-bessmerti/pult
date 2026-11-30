@@ -164,17 +164,22 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun pressHyundai(key: HyundaiKey) {
         if (atv.ready) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (key == HyundaiKey.POWER && !atv.screenOn) {
-                    if (ir.available) emitHyundai(key)
-                    val woke = atv.key(if (ir.available) 224 else key.androidKey())
-                    if (!woke) {
-                        _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
+                if (!sendMutex.tryLock()) return@launch
+                try {
+                    if (key == HyundaiKey.POWER && !atv.screenOn) {
+                        if (ir.available) emitHyundai(key)
+                        val woke = atv.key(if (ir.available) 224 else key.androidKey())
+                        if (!woke) {
+                            _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
+                        }
+                        return@launch
                     }
-                    return@launch
-                }
-                if (!atv.key(key.androidKey())) {
-                    _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
-                    if (ir.available) emitHyundai(key)
+                    if (!atv.key(key.androidKey())) {
+                        _state.update { it.copy(atvReady = false, atvOn = true, status = "Связь прервалась") }
+                        if (ir.available) emitHyundai(key)
+                    }
+                } finally {
+                    sendMutex.unlock()
                 }
             }
             return
