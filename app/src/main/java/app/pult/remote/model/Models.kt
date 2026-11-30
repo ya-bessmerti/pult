@@ -44,4 +44,7 @@ data class RemoteUi(
     val atvReady: Boolean = false,
     val atvOn: Boolean = true,
     val awaitingCode: Boolean = false,
+    val updateBusy: Boolean = false,
+    val updateReady: Boolean = false,
+    val updateMessage: String? = null,
 )

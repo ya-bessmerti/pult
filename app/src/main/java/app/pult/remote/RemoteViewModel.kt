@@ -1,6 +1,11 @@
 package app.pult.remote
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pult.remote.ir.IrTransmitter
@@ -25,6 +30,8 @@ import app.pult.remote.tv.TvFinder
 import app.pult.remote.tv.TvProbe
 import app.pult.remote.tv.TvSession
 import app.pult.remote.tv.WakeOnLan
+import app.pult.remote.update.AppRelease
+import app.pult.remote.update.UpdateClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,6 +61,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private var hyundaiGen = 0
     private var longConnect = false
     private var connectingHost: String? = null
+    private var pendingRelease: AppRelease? = null
 
     init {
         TvClients.wifiContext = app
@@ -821,6 +829,85 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    fun updateApp() {
+        val ready = pendingRelease
+        val installed = installedVersionCode()
+        if (ready != null && ready.versionCode > installed) {
+            installRelease(ready)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(updateBusy = true, updateReady = false, updateMessage = null) }
+            val result = runCatching { UpdateClient.fetch() }
+            val release = result.getOrNull()
+            when {
+                release == null -> _state.update {
+                    it.copy(
+                        updateBusy = false,
+                        updateReady = false,
+                        updateMessage = result.exceptionOrNull()?.message ?: "Не удалось проверить обновление",
+                    )
+                }
+                release.versionCode <= installed -> _state.update {
+                    it.copy(updateBusy = false, updateReady = false, updateMessage = "Установлена последняя версия")
+                }
+                else -> {
+                    pendingRelease = release
+                    val note = release.notes.takeIf { text -> text.isNotBlank() }
+                    _state.update {
+                        it.copy(
+                            updateBusy = false,
+                            updateReady = true,
+                            updateMessage = note ?: "Доступна версия ${release.versionName}. Нажмите ещё раз, чтобы установить.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installRelease(release: AppRelease) {
+        val app = getApplication<Application>()
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            val settings = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${app.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { app.startActivity(settings) }
+            _state.update {
+                it.copy(updateMessage = "Разрешите установку из этого приложения и нажмите кнопку ещё раз")
+            }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(updateBusy = true, updateMessage = "Скачиваю…") }
+            val file = runCatching { UpdateClient.download(app, release.apkUrl) }.getOrElse { error ->
+                _state.update {
+                    it.copy(updateBusy = false, updateMessage = error.message ?: "Не скачалось")
+                }
+                return@launch
+            }
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val opened = runCatching { app.startActivity(install) }
+            _state.update {
+                it.copy(
+                    updateBusy = false,
+                    updateMessage = if (opened.isSuccess) "Подтвердите установку" else "Не открылся установщик",
+                )
+            }
+        }
+    }
+
+    private fun installedVersionCode(): Long {
+        val app = getApplication<Application>()
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        return PackageInfoCompat.getLongVersionCode(info)
     }
 
     override fun onCleared() {

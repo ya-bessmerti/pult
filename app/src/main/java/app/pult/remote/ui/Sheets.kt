@@ -157,6 +157,8 @@ fun ConnectSheet(state: RemoteUi, model: RemoteViewModel) {
             )
             Spacer(Modifier.height(18.dp))
             InfraredCard(state, model)
+            Spacer(Modifier.height(18.dp))
+            UpdateButton(state, model)
         }
     }
 }
@@ -282,6 +284,32 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
                     fontSize = 13.sp,
                 )
             }
+            Spacer(Modifier.height(18.dp))
+            UpdateButton(state, model)
+        }
+    }
+}
+
+@Composable
+private fun UpdateButton(state: RemoteUi, model: RemoteViewModel) {
+    Column(Modifier.fillMaxWidth()) {
+        Button(
+            onClick = model::updateApp,
+            enabled = !state.updateBusy,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Paper, contentColor = Color(0xFF141416)),
+        ) {
+            Text(
+                when {
+                    state.updateBusy -> "Проверяю…"
+                    state.updateReady -> "Установить обновление"
+                    else -> "Обновить приложение"
+                },
+                fontSize = 15.sp,
+            )
+        }
+        state.updateMessage?.let { message ->
+            Text(message, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
