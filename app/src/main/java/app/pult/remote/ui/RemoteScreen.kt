@@ -15,6 +15,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -99,19 +101,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val Bg = Color(0xFF0B0D13)
-private val FaceTop = Color(0xFF242938)
-private val Face = Color(0xFF1B1F2B)
-private val FaceDeep = Color(0xFF141824)
-private val Ink = Color(0xFFF4F5FA)
-private val Muted = Color(0xFF9298A8)
+private val Bg = Color(0xFF090C13)
+private val FaceTop = Color(0xFF20283A)
+private val Face = Color(0xFF171E2D)
+private val FaceDeep = Color(0xFF252E40)
+private val Ink = Color(0xFFF3F5FA)
+private val Muted = Color(0xFF929BAD)
 private val Accent = Color(0xFF168BFF)
-private val PowerRed = Color(0xFFFF4055)
-private val Live = Color(0xFF22D66B)
-private val Amber = Color(0xFFFFD43B)
-private val BlueKey = Color(0xFF3D8BFF)
-private val Line = Color(0xFF32384A)
-private val SheetBg = Color(0xFF12151C)
+private val PowerRed = Color(0xFFFF354F)
+private val Live = Color(0xFF13D46B)
+private val Amber = Color(0xFFFFD12F)
+private val BlueKey = Color(0xFF168BFF)
+private val Line = Color(0xFF303B52)
+private val LineStrong = Color(0xFF3A4862)
+private val SheetBg = Color(0xFF0D111B)
 
 private val FaceBrush = Brush.verticalGradient(listOf(FaceTop, Face))
 
@@ -126,17 +129,16 @@ fun RemoteScreen(model: RemoteViewModel) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF10131C), Bg, Color(0xFF090B10)),
+                    listOf(Color(0xFF0D111B), Bg),
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val fit = screenFit(maxWidth, maxHeight, state.brand == TvBrand.HYUNDAI)
-            val side = fit.side
+            val hyundai = state.brand == TvBrand.HYUNDAI
+            val fit = screenFit(maxWidth, maxHeight, hyundai)
             val gap = fit.gap
-            val content = maxWidth - side * 2
             val headerH = fit.headerH
             val tabH = fit.tabH
             val pillH = fit.pillH
@@ -146,12 +148,13 @@ fun RemoteScreen(model: RemoteViewModel) {
             val dockH = fit.dockH
             val rockerH = fit.rockerH
             val pad = fit.pad
-            val wing = ((content - pad) / 2).coerceAtLeast(0.dp)
+            val wing = ((fit.content - pad) / 2).coerceAtLeast(0.dp)
             Column(
                 Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = side)
-                    .padding(top = 2.dp, bottom = 4.dp),
+                    .align(Alignment.TopCenter)
+                    .width(fit.content)
+                    .padding(top = fit.padTop, bottom = fit.padBottom)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                     BrandTabs(
@@ -159,7 +162,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         onSelect = model::selectBrand,
                         modifier = Modifier.fillMaxWidth().height(tabH),
                     )
-                    if (state.brand == TvBrand.HYUNDAI) {
+                    if (hyundai) {
                         HyundaiBody(
                             state = state,
                             model = model,
@@ -177,7 +180,6 @@ fun RemoteScreen(model: RemoteViewModel) {
                     Header(
                         state,
                         onSettings = { model.openSheet(Sheet.Connect) },
-                        onUpdate = model::updateApp,
                         modifier = Modifier.fillMaxWidth().height(headerH),
                     )
                     Row(
@@ -206,7 +208,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(powerH).padding(end = wing),
+                        Modifier.fillMaxWidth().height(powerH).padding(horizontal = (wing * 0.35f).coerceAtLeast(0.dp)),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -224,7 +226,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                         )
                         RoundLabel(
                             "123",
-                            Modifier.align(Alignment.CenterStart).size(minOf(42.dp, pad * 0.28f)),
+                            Modifier.align(Alignment.CenterStart).size(48.dp),
                             onPress = { numbers = true },
                         )
                     }
@@ -311,7 +313,6 @@ fun RemoteScreen(model: RemoteViewModel) {
 private fun Header(
     state: RemoteUi,
     onSettings: () -> Unit,
-    onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     showSettings: Boolean = true,
 ) {
@@ -416,25 +417,6 @@ private fun Header(
                 }
             }
         }
-        Pressable(
-            onPress = onUpdate,
-            modifier = Modifier.fillMaxHeight(),
-            shape = RoundedCornerShape(18.dp),
-            description = "Обновить приложение",
-        ) {
-            Text(
-                when {
-                    state.updateBusy -> "Жду"
-                    state.updateReady -> "Поставить"
-                    else -> "Обновить"
-                },
-                color = Ink,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 10.dp),
-            )
-        }
         if (showSettings) {
             Pressable(
                 onPress = onSettings,
@@ -472,7 +454,7 @@ private fun BrandTab(label: String, selected: Boolean, modifier: Modifier, onPre
             FaceBrush
         },
         border = Brush.linearGradient(
-            listOf(if (selected) Accent else Color(0xFF3A4154), if (selected) Accent.copy(alpha = 0.4f) else Line),
+            listOf(if (selected) Accent else LineStrong, if (selected) Accent.copy(alpha = 0.45f) else Line),
         ),
         description = label,
     ) {
@@ -497,7 +479,6 @@ private fun HyundaiBody(
     Header(
         state,
         onSettings = { model.openSheet(Sheet.Connect) },
-        onUpdate = model::updateApp,
         modifier = Modifier.fillMaxWidth().height(headerH),
     )
     Row(
@@ -519,7 +500,7 @@ private fun HyundaiBody(
         )
         RoundLabel(
             "123",
-            Modifier.align(Alignment.CenterStart).size(minOf(42.dp, pad * 0.28f)),
+            Modifier.align(Alignment.CenterStart).size(48.dp),
             onPress = onNumbers,
         )
     }
@@ -609,7 +590,7 @@ private fun HyundaiRocker(
                 GlyphIcon(if (down == HyundaiKey.CH_DOWN) Glyph.ChevronDown else Glyph.Minus, Ink, Modifier.size(20.dp))
             }
         }
-        Text(title, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(title, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1002,7 +983,7 @@ private fun Joypad(
                 .padding(7.dp)
                 .shadow(18.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black.copy(alpha = 0.45f))
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF232A3A), Color(0xFF121722))))
+                .background(Brush.radialGradient(listOf(FaceDeep, Color(0xFF10151F))))
                 .border(1.dp, Color(0xFF2C3548), CircleShape),
         )
         PadZone("Вверх", true, Modifier.align(Alignment.TopCenter).fillMaxWidth(0.42f).fillMaxHeight(0.30f), onUp) {
@@ -1022,7 +1003,7 @@ private fun Joypad(
             onPress = onOk,
             modifier = Modifier.size(ok),
             shape = CircleShape,
-            brush = Brush.radialGradient(listOf(Color(0xFF2C3344), Color(0xFF1A1F2C))),
+            brush = Brush.radialGradient(listOf(FaceTop, FaceDeep)),
             border = Brush.linearGradient(listOf(Color(0xFF3A4256), Color(0xFF2A3142))),
             description = "OK",
         ) {
@@ -1106,7 +1087,7 @@ private fun Rocker(
                 }
             }
         }
-        Text(title, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(title, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1195,7 +1176,7 @@ private fun Pressable(
     repeat: Boolean = false,
     shape: Shape = RoundedCornerShape(18.dp),
     brush: Brush = FaceBrush,
-    border: Brush? = Brush.linearGradient(listOf(Color(0xFF3A4154), Line)),
+    border: Brush? = Brush.linearGradient(listOf(LineStrong, Line)),
     description: String,
     content: @Composable BoxScope.() -> Unit,
 ) {
