@@ -129,26 +129,19 @@ fun RemoteScreen(model: RemoteViewModel) {
             .imePadding(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tight = maxHeight < 720.dp
-            val side = if (maxWidth < 400.dp) 12.dp else 18.dp
-            val gap = if (tight) 4.dp else 8.dp
+            val fit = screenFit(maxWidth, maxHeight, state.brand == TvBrand.HYUNDAI)
+            val side = fit.side
+            val gap = fit.gap
             val content = maxWidth - side * 2
-            val headerH = if (tight) 44.dp else 56.dp
-            val tabH = if (tight) 32.dp else 38.dp
-            val pillH = if (tight) 36.dp else 46.dp
-            val powerH = if (tight) 46.dp else 60.dp
-            val iconH = if (tight) 40.dp else 52.dp
-            val rowH = if (tight) 34.dp else 44.dp
-            val dockH = if (tight) 38.dp else 48.dp
-            val samsungBars = tabH + headerH + pillH + powerH + iconH + rowH + rowH + dockH + gap * 9 + 6.dp
-            val hyundaiBars = tabH + headerH + powerH + iconH + dockH + gap * 6 + 6.dp
-            fun split(bars: Dp): Pair<Dp, Dp> {
-                val rest = (maxHeight - bars).coerceAtLeast(0.dp)
-                val rocker = (rest * 0.36f).coerceAtMost(168.dp)
-                val dial = minOf((rest - rocker).coerceAtLeast(96.dp), content * 0.62f)
-                return rocker to dial
-            }
-            val (rockerH, pad) = if (state.brand == TvBrand.HYUNDAI) split(hyundaiBars) else split(samsungBars)
+            val headerH = fit.headerH
+            val tabH = fit.tabH
+            val pillH = fit.pillH
+            val powerH = fit.powerH
+            val iconH = fit.iconH
+            val rowH = fit.rowH
+            val dockH = fit.dockH
+            val rockerH = fit.rockerH
+            val pad = fit.pad
             val wing = ((content - pad) / 2).coerceAtLeast(0.dp)
             Column(
                 Modifier
@@ -171,6 +164,8 @@ fun RemoteScreen(model: RemoteViewModel) {
                             pad = pad,
                             iconH = iconH,
                             rockerH = rockerH,
+                            rockerW = fit.rockerW,
+                            cluster = fit.cluster,
                             dockH = dockH,
                             onNumbers = { numbers = true },
                         )
@@ -230,7 +225,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     }
                     Row(
                         Modifier.fillMaxWidth().height(iconH),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(fit.cluster, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RoundIcon(Glyph.Back, "Назад", RemoteKey.RETURN, iconH, model::press)
@@ -239,7 +234,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     }
                     Row(
                         Modifier.fillMaxWidth().height(rockerH),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(fit.cluster, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Rocker(
@@ -249,6 +244,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                             down = RemoteKey.VOL_DOWN,
                             middleGlyph = Glyph.Speaker,
                             onKey = model::press,
+                            width = fit.rockerW,
                             modifier = Modifier.fillMaxHeight(),
                         )
                         Rocker(
@@ -258,6 +254,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                             down = RemoteKey.CH_DOWN,
                             middleGlyph = null,
                             onKey = model::press,
+                            width = fit.rockerW,
                             modifier = Modifier.fillMaxHeight(),
                         )
                     }
@@ -454,6 +451,8 @@ private fun HyundaiBody(
     pad: Dp,
     iconH: Dp,
     rockerH: Dp,
+    rockerW: Dp,
+    cluster: Dp,
     dockH: Dp,
     onNumbers: () -> Unit,
 ) {
@@ -487,7 +486,7 @@ private fun HyundaiBody(
     }
     Row(
         Modifier.fillMaxWidth().height(iconH),
-        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(cluster, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundAction(Glyph.Back, "Назад", iconH) { model.pressHyundai(HyundaiKey.BACK) }
@@ -496,7 +495,7 @@ private fun HyundaiBody(
     }
     Row(
         Modifier.fillMaxWidth().height(rockerH),
-        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(cluster, Alignment.CenterHorizontally),
     ) {
         HyundaiRocker(
             title = "Громкость",
@@ -505,6 +504,7 @@ private fun HyundaiBody(
             down = HyundaiKey.VOL_DOWN,
             middleGlyph = Glyph.Speaker,
             onKey = model::pressHyundai,
+            width = rockerW,
             modifier = Modifier.fillMaxHeight(),
         )
         HyundaiRocker(
@@ -514,6 +514,7 @@ private fun HyundaiBody(
             down = HyundaiKey.CH_DOWN,
             middleGlyph = null,
             onKey = model::pressHyundai,
+            width = rockerW,
             modifier = Modifier.fillMaxHeight(),
         )
     }
@@ -540,9 +541,10 @@ private fun HyundaiRocker(
     down: HyundaiKey,
     middleGlyph: Glyph?,
     onKey: (HyundaiKey) -> Unit,
+    width: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier
                 .weight(1f)
@@ -898,7 +900,7 @@ private fun RoundIcon(
         shape = CircleShape,
         description = label,
     ) {
-        GlyphIcon(glyph, Ink, Modifier.size(22.dp))
+        GlyphIcon(glyph, Ink, Modifier.size(size * 0.42f))
     }
 }
 
@@ -928,8 +930,8 @@ private fun Joypad(
     onOk: () -> Unit,
 ) {
     Box(Modifier.size(pad), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.align(Alignment.Center).size(pad + 16.dp)) {
-            val disc = (size.minDimension - 16.dp.toPx()) / 2f
+        Canvas(Modifier.fillMaxSize()) {
+            val disc = size.minDimension / 2f - 4.dp.toPx()
             val c = center
             for (i in 1..8) {
                 drawCircle(
@@ -976,7 +978,7 @@ private fun Joypad(
         PadZone("Вправо", true, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.30f).fillMaxHeight(0.42f), onRight) {
             ChevronSide(left = false)
         }
-        val ok = (pad * 0.34f).coerceIn(40.dp, 96.dp)
+        val ok = (pad * 0.34f).coerceIn(32.dp, 96.dp)
         Pressable(
             onPress = onOk,
             modifier = Modifier.size(ok),
@@ -1030,9 +1032,10 @@ private fun Rocker(
     down: RemoteKey,
     middleGlyph: Glyph?,
     onKey: (RemoteKey) -> Unit,
+    width: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier
                 .weight(1f)
