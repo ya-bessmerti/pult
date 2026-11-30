@@ -28,6 +28,12 @@ sealed interface AtvConnect {
     data object Offline : AtvConnect
 }
 
+sealed interface AtvPair {
+    data object CodeReady : AtvPair
+    data object Unreachable : AtvPair
+    data object Rejected : AtvPair
+}
+
 /**
  * Android TV Remote v2: pair on 6467, then send keys on 6466.
  * The TV shows a six-character code the first time.
@@ -98,7 +104,7 @@ class AtvLink(context: Context) {
         return AtvConnect.NeedPair
     }
 
-    fun beginPair(host: String): Boolean {
+    fun beginPair(host: String): AtvPair {
         val ticket = synchronized(life) {
             epoch += 1
             dropSockets()
@@ -108,7 +114,7 @@ class AtvLink(context: Context) {
         val socket = try {
             handshake(host, PAIR_PORT)
         } catch (_: Exception) {
-            return false
+            return AtvPair.Unreachable
         }
         synchronized(life) {
             if (ticket != epoch) {
@@ -116,7 +122,7 @@ class AtvLink(context: Context) {
                     socket.close()
                 } catch (_: Exception) {
                 }
-                return false
+                return AtvPair.Unreachable
             }
             pairing = socket
         }
@@ -147,8 +153,9 @@ class AtvLink(context: Context) {
             } catch (_: Exception) {
             }
             if (pairing === socket) pairing = null
+            return AtvPair.Rejected
         }
-        return readyForCode
+        return AtvPair.CodeReady
     }
 
     fun finishPair(code: String): Boolean {

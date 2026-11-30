@@ -193,6 +193,13 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
             state.phoneIp?.let {
                 Text("Телефон: $it", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             }
+            if (state.busy && !state.awaitingCode) {
+                Spacer(Modifier.height(12.dp))
+                Text(state.status, color = Paper, fontSize = 15.sp)
+                if (state.hint.isNotBlank()) {
+                    Text(state.hint, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
             if (state.awaitingCode) {
                 Spacer(Modifier.height(12.dp))
                 Note(
