@@ -397,9 +397,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                 hint = host,
                 sheet = Sheet.Connect,
                 error = if (it.irAvailable) {
-                    "Не включился по ИК. Наведите верх телефона на Hyundai и нажмите питание."
+                    "Экран не зажёгся. Держите верх телефона напротив Hyundai около минуты и нажмите питание ещё раз."
                 } else {
-                    "Телевизор выключен, а в телефоне нет ИК-порта."
+                    "Телевизор выключен, а в телефоне нет ИК-порта. Включите его кнопкой на корпусе."
                 },
             )
         }
@@ -420,7 +420,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     atvOn = false,
                     error = null,
                     status = "Включаю по ИК…",
-                    hint = "Наведите верх телефона на Hyundai",
+                    hint = "Android TV загорается около минуты. Держите верх телефона на экране.",
                 )
             }
             emitHyundai(HyundaiKey.POWER)
@@ -432,38 +432,68 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     atvOn = false,
                     error = null,
                     status = "Жду включения…",
-                    hint = "Наведите верх телефона на Hyundai",
+                    hint = "Android TV загорается около минуты. Держите верх телефона на экране.",
                 )
             }
         }
-        val waits = longArrayOf(5_000, 6_000, 7_000, 8_000)
+        if (awaitHyundai(host, generation, longArrayOf(12_000, 16_000, 18_000, 20_000))) return
+        if (!hyundaiCurrent(generation)) return
+        if (_state.value.irAvailable) {
+            _state.update {
+                if (!hyundaiCurrent(generation)) it else it.copy(
+                    busy = true,
+                    awaitingCode = false,
+                    status = "Ещё один сигнал включения…",
+                    hint = "Верх телефона по-прежнему на телевизоре",
+                    error = null,
+                )
+            }
+            withContext(Dispatchers.IO) { ir.sendNec(HYUNDAI_POWER_ALT) }
+            if (awaitHyundai(host, generation, longArrayOf(12_000, 16_000, 18_000))) return
+        }
+        if (hyundaiCurrent(generation)) showHyundaiOff(host, generation)
+    }
+
+    private suspend fun awaitHyundai(host: String, generation: Int, waits: LongArray): Boolean {
+        var target = host
         for (wait in waits) {
             delay(wait)
-            if (!hyundaiCurrent(generation)) return
+            if (!hyundaiCurrent(generation)) return true
             _state.update {
                 if (!hyundaiCurrent(generation)) it else it.copy(
                     busy = true,
                     awaitingCode = false,
                     status = "Подключаюсь по Wi-Fi…",
-                    hint = host,
+                    hint = target,
                     error = null,
                 )
             }
-            val result = withContext(Dispatchers.IO) { atv.connect(host) }
-            if (!hyundaiCurrent(generation)) return
+            var result = withContext(Dispatchers.IO) { atv.connect(target) }
+            if (!hyundaiCurrent(generation)) return true
+            if (result == AtvConnect.Offline) {
+                val found = finder.androidTvs()
+                val next = (found as? SearchResult.Found)?.tvs
+                    ?.firstOrNull { it.host == host }?.host
+                    ?: (found as? SearchResult.Found)?.tvs?.firstOrNull()?.host
+                if (next != null) {
+                    target = next
+                    result = withContext(Dispatchers.IO) { atv.connect(target) }
+                    if (!hyundaiCurrent(generation)) return true
+                }
+            }
             when (result) {
                 AtvConnect.Ready -> {
-                    showHyundaiReady(host, generation)
-                    return
+                    showHyundaiReady(target, generation)
+                    return true
                 }
                 AtvConnect.NeedPair -> {
-                    val settled = followHyundaiPair(host, generation, canWake = false)
-                    if (settled) return
+                    val settled = followHyundaiPair(target, generation, canWake = false)
+                    if (settled) return true
                 }
                 AtvConnect.Offline -> Unit
             }
         }
-        if (hyundaiCurrent(generation)) showHyundaiOff(host, generation)
+        return false
     }
 
     private suspend fun followHyundaiPair(host: String, generation: Int, canWake: Boolean): Boolean {
@@ -496,11 +526,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             }
             AtvPair.Rejected -> {
                 if (!hyundaiCurrent(generation)) return true
+                if (canWake && _state.value.irAvailable) {
+                    bringHyundaiOnline(host, generation, sendIr = true)
+                    return true
+                }
                 _state.update {
                     if (!hyundaiCurrent(generation)) it else it.copy(
                         busy = false,
                         awaitingCode = false,
-                        error = "Нет кода на $host. Выключите VPN и нажмите «Подключить».",
+                        error = "Код на экране не появился. Включите телевизор и нажмите «Подключить» ещё раз.",
                         status = "Нет кода",
                     )
                 }
@@ -1046,3 +1080,5 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+private const val HYUNDAI_POWER_ALT = 0x00FD40BFL

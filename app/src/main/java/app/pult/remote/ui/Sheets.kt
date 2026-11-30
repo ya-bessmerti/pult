@@ -186,7 +186,7 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
             UpdateButton(state, model)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Телефон и телевизор в одной сети. В первый раз на экране появится код из шести символов — введите его здесь.",
+                "Это Android TV. Если он выключен, пульт сначала включает его по ИК, затем подключается по Wi-Fi. Экран загорается около минуты. Код из шести символов появляется только на уже включённом телевизоре.",
                 color = Muted,
                 fontSize = 14.sp,
             )
@@ -288,7 +288,7 @@ fun HyundaiSheet(state: RemoteUi, model: RemoteViewModel) {
             if (state.irAvailable) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Если телевизор не в сети, кнопки уходят через инфракрасный порт. Наведите верх телефона на Hyundai.",
+                    "Пока телевизор включается, держите верх телефона напротив экрана. Дальше кнопки идут по Wi-Fi.",
                     color = Muted,
                     fontSize = 13.sp,
                 )

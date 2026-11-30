@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apk": "Pult.apk",
-  "notes": "Выключенный Hyundai сначала включается по ИК, затем пульт подключается по Wi-Fi."
+  "notes": "Hyundai QLED на Android TV: включение по ИК и ожидание около минуты, затем Wi-Fi."
 }

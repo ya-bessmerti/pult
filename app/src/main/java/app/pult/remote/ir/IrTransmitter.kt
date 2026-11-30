@@ -29,6 +29,12 @@ class IrTransmitter(context: Context) {
         ir.transmit(carrier(ir), SamsungIr.pattern(key.ir, IrStyle.NEC, frames))
     }
 
+    fun sendNec(code: Long) {
+        val ir = manager ?: return
+        if (!ir.hasIrEmitter()) return
+        ir.transmit(carrier(ir), SamsungIr.pattern(code, IrStyle.NEC, frames = 2))
+    }
+
     private fun carrier(ir: ConsumerIrManager): Int {
         val ranges = ir.carrierFrequencies ?: return SamsungIr.FREQUENCY
         if (ranges.any { SamsungIr.FREQUENCY in it.minFrequency..it.maxFrequency }) {
